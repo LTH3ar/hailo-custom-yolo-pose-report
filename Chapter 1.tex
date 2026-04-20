@@ -1,0 +1,24 @@
+\section*{CHAPTER 1: INTRODUCTION(draft)}
+\addcontentsline{toc}{section}{\numberline{}CHAPTER 1: INTRODUCTION(draft)}
+\setcounter{section}{1}
+\setcounter{subsection}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+
+\subsection{Background \& Problem}
+
+Student engagement is widely recognized as a critical factor in academic performance and knowledge retention (\cite{James04052025}; \cite{LiXue2023}). Instructors have traditionally relied on direct observation or periodic self-report surveys to gauge attention levels, but these approaches are inherently subjective, difficult to scale across large classrooms, and can themselves disrupt the learning process.\\
+To address these limitations, researchers have turned to computer vision–based methods for automated engagement detection. The most common approaches analyze facial landmarks, eye gaze, or emotional expressions to infer a student's attentional state (\cite{Buono2023}). While effective in controlled laboratory settings, these methods face three fundamental challenges when deployed in real classrooms. First, they raise significant privacy concerns, as continuous facial capture constitutes biometric data collection. Second, they are highly susceptible to occlusion—students frequently look down, turn sideways, or obstruct one another's faces in dense seating arrangements. Third, the models involved are computationally expensive, often requiring cloud offloading or dedicated GPU hardware that is impractical for widespread classroom deployment.\\
+Recent studies have demonstrated that body posture and upper-body orientation serve as robust proxies for cognitive engagement, even in the absence of facial information (\cite{YasuhiroHATORI20222022.A.05}; \cite{Horvat2022}). In seated classroom environments, the upper body—head tilt, shoulder orientation, and arm position—captures the most informative postural cues, while the lower body remains largely occluded beneath desks and therefore contributes minimal signal. This observation motivates an approach grounded entirely in upper-body skeletal kinematics: one that preserves student privacy by design, remains resilient to facial occlusion, and reduces computational overhead by limiting the keypoint set to only the most relevant joints.
+
+\subsection{Proposed Approach}
+
+This thesis proposes a two-part, privacy-first framework for classroom engagement analysis. The first part—and the focus of this report—addresses the model customization and edge deployment pipeline. A lightweight YOLOv8-Pose model is modified to predict only upper-body keypoints (head, shoulders, elbows, and wrists) and trained on a filtered subset of the COCO pose dataset. The trained model is then quantized to INT8 and compiled for a Raspberry Pi 5 equipped with a Hailo-8 AI HAT, a dedicated neural network accelerator capable of 26 TOPS. By targeting the Hailo dataflow architecture rather than a conventional GPU, the system can perform real-time pose inference entirely on-device, ensuring that no visual data leaves the classroom.\\
+
+The second part, to be addressed in the subsequent phase of this thesis, develops a mathematical framework for translating the resulting keypoint streams into a continuous engagement metric. This involves geometric analysis of upper-body orientation and Visual Focus of Attention, combined with temporal variance analysis to distinguish active behaviors such as note-taking from passive states such as slouching or fidgeting.\\
+
+The primary contributions of this work are: a custom upper-body YOLO-Pose model optimized specifically for the Hailo-8 edge platform, a documented pipeline covering training, quantization, and deployment on consumer-grade hardware, and a comparative benchmark of model variants (nano and small) evaluating the tradeoff between accuracy and inference speed on the target device.
+
+\subsection{Contributions \& Report Structure}
+
+The remainder of this report is organized as follows. Section 2 reviews related work on lightweight YOLO architectures, and edge AI deployment. Section 3 describes the hardware and software stack used in this project. Section 4 details the methodology, covering dataset preparation, model customization, training configuration, and the Hailo compilation pipeline. Section 5 presents the experimental results, comparing model variants against official baselines in terms of accuracy and edge inference performance. Section 6 discusses the challenges encountered and limitations of the current work. Finally, Section 7 concludes the report and outlines the connection to Part 2.

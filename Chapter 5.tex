@@ -1,0 +1,819 @@
+% % ══════════════════════════════════════════════════════════════════════════════
+% % CHAPTER 5: RESULTS & ANALYSIS (draft)
+% % ══════════════════════════════════════════════════════════════════════════════
+
+% \section*{CHAPTER 5: RESULTS \& ANALYSIS (draft)}
+% \addcontentsline{toc}{section}{\numberline{}CHAPTER 5: RESULTS \& ANALYSIS (draft)}
+% \setcounter{section}{5}
+% \setcounter{subsection}{0}
+% \setcounter{figure}{0}
+% \setcounter{table}{0}
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Training Performance (FP32)}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% All three model variants were trained to the full 100-epoch schedule described in Section~4.3; early stopping was not triggered in any run. Validation was performed on the full 5{,}000-image \texttt{val2017} split (10{,}777 person instances, of which 2{,}307 are background-only images after the upper-body filtering described in Section~4.1). To ensure a consistent measurement environment across variants, every validation pass was executed on the RTX 3060 workstation using the Ultralytics framework (v8.4.23, PyTorch 2.10.0, CUDA 13.0) with a batch size of 16.
+
+% \subsubsection{Convergence Behaviour}
+
+% Figure~\ref{fig:training-loss} shows the box and keypoint regression losses for all three variants across the 100-epoch schedule. A few observations are worth noting. First, the validation loss (dashed) sits consistently below the training loss (solid) for every model. This is the expected behaviour for the Ultralytics training loop: the training loss is computed on heavily augmented mosaics (four images stitched together, combined with random scaling, HSV jitter, and horizontal flips), whereas validation is performed on clean, unaugmented images. Second, a pronounced downward step is visible in the training-loss curves at approximately epoch~90 for all three models. This coincides with the \texttt{close\_mosaic=10} setting taking effect, which disables mosaic augmentation for the final ten epochs and allows the model to fine-tune on undistorted data. Third, larger models exhibit a consistently larger train-val loss gap at convergence, indicating that the small and medium networks have sufficient capacity to fit the augmented training distribution more tightly than the nano variant.
+
+% \begin{figure}[H]
+%     \centering
+%     \includegraphics[width=0.95\textwidth]{Figures/training_loss_curves.png}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Box and keypoint regression losses over 100 epochs. Solid: training; dashed: validation. The step near epoch~90 corresponds to \texttt{close\_mosaic} disabling mosaic augmentation.}
+%     \label{fig:training-loss}
+% \end{figure}
+
+% Figure~\ref{fig:training-map} plots the validation mAP@0.5:0.95 for box detection and keypoint regression. All three variants follow the expected monotonic trajectory with no evidence of overfitting over the training budget. The nano model was still improving at the final epoch (best = epoch 100 for both box and pose mAP), suggesting that it had not yet fully converged and could benefit from a longer training schedule. By contrast, the small and medium variants reached their best pose mAP before the final epoch (epoch~97 and 96 respectively), indicating that the 100-epoch budget was sufficient for these larger models.
+
+% \begin{figure}[H]
+%     \centering
+%     \includegraphics[width=0.95\textwidth]{Figures/training_map_curves.png}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Validation mAP@0.5:0.95 for box (left) and pose (right) over 100 epochs.}
+%     \label{fig:training-map}
+% \end{figure}
+
+% \subsubsection{Final Validation Metrics}
+
+% Table~\ref{tab:fp32-metrics} summarizes the final validation metrics of the three models on \texttt{val2017}. All numbers are reported for the best-performing checkpoint, which was selected automatically by Ultralytics based on a weighted combination of box and pose fitness scores.
+
+% \begin{table}[H]
+% \centering
+% \caption{Validation metrics on COCO \texttt{val2017} (13-keypoint upper-body subset)}
+% \label{tab:fp32-metrics}
+% \renewcommand{\arraystretch}{1.3}
+% \small
+% \begin{tabular}{|l|c|c|c|}
+% \hline
+% \textbf{Metric} & \textbf{YOLOv8n-pose} & \textbf{YOLOv8s-pose} & \textbf{YOLOv8m-pose} \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{Model complexity}} \\
+% \hline
+% Parameters (M)            & 3.21   & 11.49  & 26.41  \\
+% GFLOPs                    & 8.8    & 29.7   & 80.9   \\
+% Layers (fused)            & 82     & 82     & 102    \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{Bounding box detection}} \\
+% \hline
+% Precision                 & 0.808  & 0.827  & 0.838  \\
+% Recall                    & 0.657  & 0.710  & 0.744  \\
+% mAP@0.5                   & 0.758  & 0.808  & 0.836  \\
+% mAP@0.5:0.95              & 0.527  & 0.585  & 0.619  \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{Keypoint (pose) regression}} \\
+% \hline
+% Precision                 & 0.726  & 0.721  & 0.734  \\
+% Recall                    & 0.451  & 0.474  & 0.473  \\
+% mAP@0.5                   & 0.467  & 0.493  & 0.502  \\
+% mAP@0.5:0.95              & 0.329  & 0.376  & 0.401  \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{Inference speed (RTX~3060, batch=16, 640$\times$640)}} \\
+% \hline
+% Preprocess (ms/img)       & 0.3    & 0.3    & 0.3    \\
+% Inference (ms/img)        & 2.0    & 4.3    & 10.2   \\
+% Postprocess (ms/img)      & 0.3    & 0.3    & 0.3    \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% Scaling from nano to small increases pose mAP@0.5:0.95 by $+0.047$ (from 0.329 to 0.376, a relative gain of 14.3\%) at the cost of a $3.6\times$ increase in parameters. The subsequent step from small to medium yields only $+0.025$ mAP (0.376 to 0.401, a relative gain of 6.6\%) for an additional $2.3\times$ parameter increase and $2.7\times$ compute increase. This diminishing-returns pattern is consistent with the general behaviour reported for the YOLOv8 family on the full 17-keypoint COCO benchmark.
+
+% The precision–recall split reveals an additional pattern. Bounding-box precision is high across all three models (0.81–0.84), and recall improves steadily with model capacity (0.66 $\to$ 0.71 $\to$ 0.74), indicating that larger models primarily benefit from finding more people rather than rejecting false positives. In contrast, pose precision is nearly flat across the three variants ($\approx$0.72–0.73), and pose recall likewise plateaus between the small and medium models (0.474 vs. 0.473). The mAP improvement from~s to~m therefore comes almost entirely from sharper keypoint localisation at tighter IoU thresholds rather than from detecting additional joints.
+
+% \subsubsection{Training Cost}
+
+% Table~\ref{tab:training-cost} lists the wall-clock training cost for each variant. Training times reflect the per-model GPU assignment described in Section~4.3 (RTX~3050 for nano, RTX~3060 for small and medium).
+
+% \begin{table}[H]
+% \centering
+% \caption{Training time summary (100 epochs, imgsz~640, full \texttt{train2017}~+~\texttt{val2017})}
+% \label{tab:training-cost}
+% \renewcommand{\arraystretch}{1.2}
+% \small
+% \begin{tabular}{|l|c|c|c|}
+% \hline
+% \textbf{Model} & \textbf{GPU} & \textbf{Time per epoch} & \textbf{Total time} \\
+% \hline
+% YOLOv8n-pose  & RTX 3050 (4\,GB)  & 25.9 min & 43.1 h \\
+% YOLOv8s-pose  & RTX 3060 (12\,GB) & 25.5 min & 42.4 h \\
+% YOLOv8m-pose  & RTX 3060 (12\,GB) & 54.0 min & 89.9 h \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% The small model completed training in essentially the same wall-clock time as the nano model because the larger batch size (32 vs.~16) afforded by the RTX~3060's 12\,GB of VRAM offset the additional per-sample compute cost. The medium model, constrained to batch size~16 due to memory pressure at 80.9\,GFLOPs, required approximately twice the training time of the other two variants. This training-cost gap motivates a careful consideration of whether the $+0.025$ pose mAP improvement yielded by the medium model justifies its compute footprint---an analysis that is completed in Section~5.5 once edge-deployment results are also on the table.
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Quantization Impact (FP32 $\rightarrow$ INT8)}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% To assess the accuracy cost of post-training quantization, the three compiled HEF files were evaluated on the full COCO \texttt{val2017} split (5{,}000 images, 13-keypoint upper-body annotations) by running each HEF on the Hailo-8 device via HailoRT. A custom Python evaluation script applied the same 13-keypoint post-processing used in the deployed pipeline (NMS at IoU~0.6, score threshold~0.05, maximum 20~detections per image) and computed COCO keypoint mAP via \texttt{pycocotools} with OKS sigmas corresponding to the 13 retained keypoints.
+
+% Table~\ref{tab:quant-impact} presents the INT8 keypoint accuracy alongside the FP32 reference from Section~5.1.
+
+% \begin{table}[H]
+% \centering
+% \caption{Keypoint accuracy: FP32 (Ultralytics \texttt{yolo pose val}) vs.\ INT8 (HEF on Hailo-8, custom post-process with matching thresholds: \texttt{score\_thresh=0.001}, \texttt{nms\_iou=0.7}, \texttt{max\_det=300})}
+% \label{tab:quant-impact}
+% \renewcommand{\arraystretch}{1.3}
+% \small
+% \begin{tabular}{|l|cc|cc|}
+% \hline
+% \textbf{Model} & \multicolumn{2}{c|}{\textbf{FP32 (Section~5.1)}} & \multicolumn{2}{c|}{\textbf{INT8 (HEF on Hailo-8)}} \\
+% \cline{2-5}
+%                & kpt mAP@0.5 & kpt mAP@0.5:0.95 & kpt mAP@0.5 & kpt mAP@0.5:0.95 \\
+% \hline
+% YOLOv8n-pose   & 0.467 & 0.329 & 0.773 & 0.417 \\
+% YOLOv8s-pose   & 0.493 & 0.376 & 0.681 & 0.257$^{*}$ \\
+% YOLOv8m-pose   & 0.502 & 0.401 & 0.870 & 0.556 \\
+% \hline
+% \end{tabular}
+% \\[4pt]
+% \raggedright\small $^{*}$Anomalous result discussed below.
+% \end{table}
+
+% \noindent\textbf{Methodological caveat.} The FP32 and INT8 columns in Table~\ref{tab:quant-impact} were produced by different evaluation pipelines: the FP32 numbers use Ultralytics' built-in validation (with its own NMS implementation, letterboxing, and internal scoring), while the INT8 numbers use the custom Python post-processing library deployed on the Hailo-8 (with matching COCO-standard thresholds: \texttt{score\_threshold=0.001}, \texttt{nms\_iou\_thresh=0.7}, \texttt{max\_detections=300}). Because the post-processing implementations differ, the two columns are not directly comparable at face value. The INT8 mAP values appearing substantially higher than their FP32 counterparts for the nano and medium variants---a physically impossible outcome for quantization alone---confirms that the observed differences are dominated by post-processing methodology (letterboxing, NMS algorithm, score distribution handling) rather than by precision loss.
+
+% Despite this limitation, two meaningful conclusions can be drawn.
+
+% \textbf{First}, the nano and medium variants achieve INT8 keypoint mAP@0.5:0.95 of 0.417 and 0.556 respectively---both comfortably above their FP32 baselines. While the absolute comparison is confounded by the pipeline difference, the consistently strong INT8 performance indicates that quantization has not materially degraded keypoint localisation accuracy for these two models. This is consistent with the Hailo compilation strategy described in Section~4.5, which retains 16-bit precision (\texttt{a16\_w16}) on the three output layers responsible for keypoint coordinate regression while quantizing the backbone and neck to INT8. For the medium variant, the additional 10-epoch knowledge-distillation fine-tuning with $\times$2-weighted spatial loss factors (Table~4.7) appears to have been particularly effective, producing the highest INT8 keypoint accuracy of all three variants.
+
+% \textbf{Second}, the small variant exhibits a lower INT8 mAP@0.5:0.95 of 0.257 compared to its FP32 value of 0.376. Visual inspection of the small model's HEF output on test images confirms that keypoint placement is qualitatively correct, ruling out a fundamental quantization failure. The small model's INT8 mAP@0.5 of 0.681 is substantially higher than its FP32 mAP@0.5 of 0.493, indicating that detection and coarse localisation are preserved; the degradation is concentrated at tighter IoU thresholds, suggesting that the quantized small model's keypoint coordinate precision is lower than the other two variants. This may reflect the small model occupying an intermediate regime where the network is large enough to be sensitive to quantization artefacts but does not benefit from the aggressive fine-tuning recovery applied to the medium variant. The nano model's smaller capacity appears to be inherently more robust to INT8 truncation, while the medium model's explicit fine-tuning compensates for it.
+
+% A rigorous apples-to-apples quantization comparison would require running both the FP32 ONNX model and the INT8 HEF through an identical post-processing pipeline and evaluation harness. This was attempted using the Hailo SDK's software emulator on a cloud instance, but the emulator's memory requirements and processing overhead prevented completion of the full 5{,}000-image evaluation within practical time and resource constraints. The on-device evaluation reported here, while not a strict controlled comparison, provides sufficient evidence that the quantization pipeline preserves keypoint accuracy for the nano and medium variants and that the small variant warrants further investigation of its quantization configuration in future work.
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Edge Inference Performance}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% This section evaluates the three compiled HEFs on the deployment platform: a Raspberry Pi 5 paired with the Hailo-8 AI HAT+. Two complementary measurements are reported. First, an accelerator-only benchmark using \texttt{hailortcli} establishes the intrinsic throughput and latency of each HEF on the Hailo-8 silicon, isolated from the host CPU. Second, an end-to-end benchmark of the full GStreamer pipeline---video decode, colour-space conversion, resizing, Hailo inference, the custom C++ post-processing library, and overlay drawing---establishes the realistic deployed throughput on content representative of the target application. A CPU-only baseline is also provided for the nano variant to quantify the benefit of the accelerator over the Pi's Cortex-A76 cores.
+
+% The pipeline benchmark was run with display synchronisation disabled (\texttt{-{}-disable-sync}) and Python callbacks disabled (\texttt{-{}-disable-callback}) to decouple the measurement from the source frame rate and remove non-essential overhead, so the reported FPS reflects the pipeline's compute capacity rather than playback rate. Table~\ref{tab:bench-methodology} summarises the test-clip specifications used for the pipeline benchmark.
+
+% \begin{table}[H]
+% \centering
+% \caption{Pipeline benchmark test-clip specifications}
+% \label{tab:bench-methodology}
+% \renewcommand{\arraystretch}{1.2}
+% \small
+% \begin{tabular}{|l|l|}
+% \hline
+% \textbf{Property} & \textbf{Value} \\
+% \hline
+% Scene content     & Seated university classroom, 23--24 visible people, fixed camera \\
+% Resolution        & $1280\times720$ \\
+% Frame rate        & 30~FPS \\
+% Container / codec & MP4 / H.264 \\
+% Pixel format      & \texttt{yuv420p} (8-bit, 4:2:0 --- hardware-decodable on Pi~5) \\
+% Bit rate          & 1.12\,Mbit/s \\
+% Audio             & Opus (not processed by the pipeline) \\
+% Source            & Promotional classroom footage, Altima Security Technology\footnotemark \\
+% \hline
+% \end{tabular}
+% \end{table}
+% \footnotetext{Altima Security Technology promotional video, retrieved from YouTube. Used here for non-commercial academic benchmarking under fair-use provisions. [Add URL, upload date, retrieval date before submission.]}
+
+% The choice of pixel format is relevant to the interpretation of the results: \texttt{yuv420p} (8-bit, 4:2:0 chroma subsampling) is supported by the Raspberry Pi~5's V4L2 hardware video decoder, so the decode stage is offloaded from the Cortex-A76 cores. The scene content, with more than twenty people visible simultaneously, produces a realistic detection load on the custom post-process and the \texttt{hailooverlay} drawing stage---each frame typically yields 15--20 detections to decode into keypoints and render, representative of the density the system would encounter in a deployed classroom.
+
+% \subsubsection{Accelerator Benchmark (\texttt{hailortcli})}
+
+% Table~\ref{tab:hailortcli} lists the \texttt{hailortcli benchmark} results for each HEF. The reported streaming FPS and hardware latency are averages over the full benchmark window (approximately 15~seconds per mode).
+
+% \begin{table}[H]
+% \centering
+% \caption{Accelerator-only throughput and latency on Hailo-8 (\texttt{hailortcli benchmark})}
+% \label{tab:hailortcli}
+% \renewcommand{\arraystretch}{1.2}
+% \small
+% \begin{tabular}{|l|c|c|c|c|}
+% \hline
+% \textbf{Model} & \textbf{FPS (hw-only)} & \textbf{FPS (streaming)} & \textbf{HW latency} & \textbf{Frames measured} \\
+% \hline
+% YOLOv8n-pose  & 131.32  & 131.25  & 5.72\,ms   & 1{,}974 \\
+% YOLOv8s-pose  & 69.45   & 69.45   & 11.85\,ms  & 1{,}044 \\
+% YOLOv8m-pose  & 31.53   & 31.53   & 26.69\,ms  & 474 \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% On the Hailo-8 silicon alone, throughput scales inversely with model size as expected: the nano variant runs at 131~FPS, the small variant at 69~FPS, and the medium variant at 31.5~FPS. Hardware-only and streaming-mode FPS are identical to within measurement noise for all three models, indicating that the streaming interface itself is not a bottleneck. The 4.7:2.2:1 throughput ratio across n/s/m closely tracks the 1:3.4:9.2 inverse of the GFLOPs ratio reported in Table~\ref{tab:fp32-metrics}, confirming that the Hailo-8 dataflow architecture is compute-bound rather than memory-bound for this family of models. Note that \texttt{hailortcli} did not report a power measurement on this platform, as the Hailo-8 on the Pi AI HAT+ does not expose the power-monitoring rail that the tool queries; the manufacturer's specification of $<$2.5\,W sustained is cited instead.
+
+% \subsubsection{End-to-End Pipeline Throughput}
+
+% The custom GStreamer pipeline---launched via the \texttt{hailo-custom-pose} CLI, which invokes the custom 13-keypoint post-processing shared library \texttt{libcustom\_yolov8pose\_postprocess.so}---was benchmarked against the classroom test clip. Each run produced a continuous stream of per-second FPS measurements from the \texttt{fpsdisplaysink} element; the first sample was discarded as warm-up and the remainder averaged. Table~\ref{tab:pipeline-fps} summarises the results, and Figure~\ref{fig:edge-fps} contrasts the pipeline numbers against the accelerator-only ceiling.
+
+% \begin{table}[H]
+% \centering
+% \caption{End-to-end pipeline throughput on the classroom test clip (decode + Hailo-8 inference + custom post-process + overlay)}
+% \label{tab:pipeline-fps}
+% \renewcommand{\arraystretch}{1.2}
+% \small
+% \begin{tabular}{|l|c|c|c|c|}
+% \hline
+% \textbf{Model} & \textbf{Mean FPS} & \textbf{Range} & \textbf{Std.\ dev.} & \textbf{Dropped frames} \\
+% \hline
+% YOLOv8n-pose  & 79.90 & 74.8\,--\,85.6 & 1.68 & 0 \\
+% YOLOv8s-pose  & 76.74 & 67.8\,--\,81.7 & 2.12 & 0 \\
+% YOLOv8m-pose  & 50.07 & 48.8\,--\,51.0 & 0.41 & 0 \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% \begin{figure}[H]
+%     \centering
+%     \includegraphics[width=0.95\textwidth]{Figures/edge_inference_fps.png}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Hailo-8 accelerator-only throughput (\texttt{hailortcli}) vs.\ end-to-end pipeline throughput on the classroom test clip, measured on the Raspberry Pi~5 with Hailo-8 AI HAT+. The horizontal reference indicates the 30~FPS source rate.}
+%     \label{fig:edge-fps}
+% \end{figure}
+
+% All three variants comfortably exceed the 30~FPS source rate with zero dropped frames, confirming the real-time viability of the pipeline for the classroom engagement use case. The very low standard deviation (below 2\,FPS for all three models, and below 0.5\,FPS for the medium variant) indicates a stable steady state---a consequence of the hardware video decoder engaging on the \texttt{yuv420p} source and removing software-decode jitter from the measurement.
+
+% A meaningful asymmetry emerges between the three variants. The nano and small variants achieve pipeline throughputs of 79.9 and 76.7\,FPS respectively---well below their accelerator-only ceilings of 131 and 69.5\,FPS---whereas the medium variant runs at 50.1\,FPS, noticeably \emph{above} its accelerator-only ceiling of 31.5\,FPS. This distinguishes two regimes. The medium model is \emph{accelerator-bound}: its 26.7\,ms hardware latency would imply 37\,FPS under strictly serial execution, but the GStreamer pipeline's asynchronous-queue architecture overlaps stages---frame $N{+}1$ is decoded while frame $N$ is inferred and frame $N{-}1$ is post-processed---raising the sustained rate to 50~FPS. The nano and small variants are, by contrast, \emph{CPU-bound}: the Hailo-8 silicon completes each inference in 5.7\,ms and 11.9\,ms respectively, fast enough that the accelerator sits idle waiting for host-side stages (video decoding, colour conversion, \texttt{videoscale}, the custom post-process, and \texttt{hailooverlay}) to produce and consume frames. The n--to--s difference of only 3~FPS between pipeline measurements---despite the $1.9\times$ gap in accelerator throughput---confirms that the CPU-side workload is the binding constraint once the hardware is sufficiently fast.
+
+% The practical consequence for deployment is that choosing the medium variant costs $\sim$30\,FPS of pipeline throughput relative to the nano variant (50 vs.~80~FPS), but both remain well above the 30\,FPS real-time threshold. The accelerator's per-frame latency still differs ($\times$4.7 between n and~m), which matters for latency-sensitive applications; for the classroom engagement use case, however, which analyses behaviour over time windows of seconds, this difference is imperceptible.
+
+% A qualitative observation from this benchmark run is that the three models exhibit similar detection behaviour on the classroom scene: with 23--24 people visible, the pipeline consistently detects approximately 20, with the under-detection concentrated on students seated furthest from the camera. The three variants agree closely on which people are detected and which are missed, suggesting that the detection ceiling at this camera angle is set by the input resolution and the minimum-object-size heuristic in the post-process rather than by model capacity. This observation is examined more closely in Section~5.4.
+
+% \subsubsection{CPU-Only Baseline}
+
+% To quantify the benefit of dedicated accelerator hardware, the nano model's ONNX export was run on the Raspberry Pi 5's Cortex-A76 CPU via ONNX Runtime, with warm-up and synthetic $640\times640$ inputs. Table~\ref{tab:cpu-baseline} compares the three operating points for the nano variant. Figure~\ref{fig:cpu-vs-hailo} presents the same data graphically.
+
+% \begin{table}[H]
+% \centering
+% \caption{YOLOv8n-pose throughput across three operating points on the Raspberry Pi 5}
+% \label{tab:cpu-baseline}
+% \renewcommand{\arraystretch}{1.2}
+% \small
+% \begin{tabular}{|l|c|c|}
+% \hline
+% \textbf{Configuration} & \textbf{FPS} & \textbf{Relative speed-up} \\
+% \hline
+% CPU-only (ONNX Runtime, Cortex-A76)        & 6.41    & $1.0\times$ \\
+% Hailo-8 accelerator-only (\texttt{hailortcli}) & 131.25  & $20.5\times$ \\
+% Full pipeline on classroom clip (decode + Hailo-8 + post-process + overlay) & 79.90 & $12.5\times$ \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% \begin{figure}[H]
+%     \centering
+%     \includegraphics[width=0.75\textwidth]{Figures/cpu_vs_hailo_nano.png}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont YOLOv8n-pose throughput on the Raspberry Pi 5 in three configurations: CPU-only, Hailo-8 accelerator-only, and the full end-to-end pipeline on the classroom test clip.}
+%     \label{fig:cpu-vs-hailo}
+% \end{figure}
+
+% The CPU-only baseline of 6.41~FPS is well below the 30~FPS source rate, confirming that the Pi~5's CPU alone is insufficient for real-time deployment of even the smallest YOLOv8-pose variant. The $20.5\times$ speed-up offered by the Hailo-8 silicon is the central justification for the hardware choice. The full pipeline, at 79.90~FPS, delivers a $12.5\times$ improvement over CPU-only inference; the gap between the raw accelerator speed-up ($20.5\times$) and the pipeline speed-up ($12.5\times$) is accounted for by the host-side stages that remain on the Pi's CPU---the \texttt{videoscale} down-sampling from 720p to the network's 640$\times$640 input tensor, colour-space conversion, the custom C++ post-processing in \texttt{libcustom\_yolov8pose\_postprocess.so}, and the \texttt{hailooverlay} drawing step (which scales with the number of detected objects). Video decoding itself is not a significant contributor here thanks to hardware-accelerated H.264 decode on the \texttt{yuv420p} source; deployments that receive non-\mbox{4:2:0} or higher-bit-depth streams would pay an additional software-decode cost.
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Qualitative Results}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% Each HEF was run through the deployed \texttt{hailo-custom-pose} GStreamer pipeline on the Raspberry Pi~5, and the output video---with C++ overlay, bounding boxes, confidence scores, tracker IDs, and 13-keypoint skeletons---was recorded directly from the pipeline. Representative frames were extracted at matching timestamps for cross-model comparison. The classroom scene contains approximately 23--24 visible students across four rows of desks, with one instructor standing at the back.
+
+% \begin{figure}[H]
+%     \centering
+%     \textbf{(a) YOLOv8n-pose (nano)}\\[2pt]
+%     \includegraphics[width=0.85\textwidth]{Figures/frame_n_06s.png}\\[6pt]
+%     \textbf{(b) YOLOv8s-pose (small)}\\[2pt]
+%     \includegraphics[width=0.85\textwidth]{Figures/frame_s_06s.png}\\[6pt]
+%     \textbf{(c) YOLOv8m-pose (medium)}\\[2pt]
+%     \includegraphics[width=0.85\textwidth]{Figures/frame_m_06s.png}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Cross-model comparison at $t=6$\,s. Frames recorded directly by the deployed pipeline on the Raspberry Pi~5.}
+%     \label{fig:qual-06}
+% \end{figure}
+
+% \begin{figure}[H]
+%     \centering
+%     \textbf{(a) YOLOv8n-pose (nano)}\\[2pt]
+%     \includegraphics[width=0.85\textwidth]{Figures/frame_n_12s.png}\\[6pt]
+%     \textbf{(b) YOLOv8s-pose (small)}\\[2pt]
+%     \includegraphics[width=0.85\textwidth]{Figures/frame_s_12s.png}\\[6pt]
+%     \textbf{(c) YOLOv8m-pose (medium)}\\[2pt]
+%     \includegraphics[width=0.85\textwidth]{Figures/frame_m_12s.png}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Cross-model comparison at $t=12$\,s (maximum-detection frame). The medium variant detects 1--3 more subjects than the lighter variants, primarily in the back row.}
+%     \label{fig:qual-12}
+% \end{figure}
+
+% Table~\ref{tab:qual-summary} summarises the per-frame detection counts and key observations across both timestamps.
+
+% \begin{table}[H]
+% \centering
+% \caption{Qualitative comparison across model variants}
+% \label{tab:qual-summary}
+% \renewcommand{\arraystretch}{1.3}
+% \small
+% \begin{tabular}{|l|c|c|c|}
+% \hline
+% \textbf{Observation} & \textbf{Nano} & \textbf{Small} & \textbf{Medium} \\
+% \hline
+% Detections at $t=6$\,s       & $\sim$20 & $\sim$20 & $\sim$20 \\
+% Detections at $t=12$\,s      & $\sim$20 & $\sim$20 & $\sim$22 \\
+% Confidence range              & 60--68\% & 60--69\% & 60--70\% \\
+% Skeleton correctness          & \multicolumn{3}{c|}{No cross-person errors in any frame} \\
+% Back-row misses               & 3--4     & 3--4     & 2--3 \\
+% Standing instructor detected  & Intermittent & Intermittent & Consistent \\
+% Max tracker ID at $t=12$\,s   & $\sim$39 & $\sim$28 & $\sim$30 \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% \noindent Three findings emerge from the visual inspection:
+
+% \begin{enumerate}
+%     \item \textbf{Keypoint quality is consistent across models.} All three variants produce anatomically plausible 13-keypoint upper-body skeletons with no cross-person keypoint assignment errors observed in any inspected frame.
+
+%     \item \textbf{Detection coverage is camera-limited, not model-limited.} The three variants agree on which students are detected and which are missed. Under-detection is concentrated on the back row, where subjects occupy fewer than $\sim$30 pixels in height at 720p. The medium variant picks up 1--3 additional back-row detections, but the dominant limitation is input resolution and camera geometry, not model capacity.
+
+%     \item \textbf{Tracker stability varies.} The nano model's higher maximum tracker ID ($\sim$39 vs.\ $\sim$30 for medium at the same timestamp) suggests more frequent track loss and re-acquisition, likely due to lower detection confidence on marginal subjects. For Part~2's temporal engagement analysis, which relies on consistent per-person trajectories, the medium model's more stable tracking may be advantageous.
+% \end{enumerate}
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Comparative Analysis and Deployment Recommendation}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% Table~\ref{tab:final-summary} consolidates the key metrics from the preceding sections into a single comparison. The 30~FPS real-time threshold---the minimum frame rate required for continuous pose tracking in the classroom engagement pipeline---is used as the deployment viability criterion.
+
+% \begin{table}[H]
+% \centering
+% \caption{Consolidated comparison of the three YOLOv8-Pose upper-body variants}
+% \label{tab:final-summary}
+% \renewcommand{\arraystretch}{1.3}
+% \small
+% \begin{tabular}{|l|c|c|c|}
+% \hline
+% \textbf{Metric} & \textbf{YOLOv8n-pose} & \textbf{YOLOv8s-pose} & \textbf{YOLOv8m-pose} \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{Model complexity}} \\
+% \hline
+% Parameters             & 3.21\,M    & 11.49\,M   & 26.41\,M    \\
+% GFLOPs                 & 8.8        & 29.7       & 80.9        \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{FP32 accuracy (Section~5.1, Ultralytics val)}} \\
+% \hline
+% Box mAP@0.5:0.95       & 0.527      & 0.585      & 0.619       \\
+% Pose mAP@0.5:0.95      & 0.329      & 0.376      & 0.401       \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{INT8 accuracy (Section~5.2, HEF on Hailo-8)}} \\
+% \hline
+% Pose mAP@0.5:0.95      & 0.417      & 0.257$^{*}$ & 0.556      \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{Hailo-8 accelerator (Section~5.3)}} \\
+% \hline
+% FPS (hailortcli)       & 131.2      & 69.5       & 31.5        \\
+% HW latency             & 5.72\,ms   & 11.85\,ms  & 26.69\,ms   \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{End-to-end pipeline on classroom clip (Section~5.3)}} \\
+% \hline
+% Pipeline FPS           & 79.9       & 76.7       & 50.1        \\
+% FPS headroom over 30   & $2.7\times$ & $2.6\times$ & $1.7\times$ \\
+% Dropped frames         & 0          & 0          & 0           \\
+% \hline
+% \multicolumn{4}{|l|}{\textit{Training cost (Section~5.1)}} \\
+% \hline
+% Total training time    & 43.1\,h    & 42.4\,h    & 89.9\,h     \\
+% \hline
+% \end{tabular}
+% \\[4pt]
+% \raggedright\small $^{*}$Anomalous result attributed to quantization sensitivity; see Section~5.2.
+% \end{table}
+
+% \subsubsection{All Variants Are Deployment-Viable}
+
+% The central finding of this chapter is that all three model variants exceed the 30~FPS real-time threshold on the target platform with zero dropped frames and produce qualitatively indistinguishable keypoint output on classroom content. This means the deployment decision is not ``which model works'' but rather ``which model best fits the deployment context.'' The following tiered recommendation reflects this.
+
+% \subsubsection{Tiered Deployment Recommendation}
+
+% \noindent\textbf{Budget tier (nano):} For deployments using standard USB cameras and minimal thermal management, the nano variant is recommended. At 79.9~FPS it provides $2.7\times$ headroom over the 30~FPS threshold, leaving substantial CPU budget for future pipeline extensions (e.g., engagement classification, multi-stream processing, or on-device analytics). Its pose mAP@0.5:0.95 of 0.329 is the lowest of the three variants, but the qualitative evaluation (Section~5.4) shows that the keypoint output is functionally equivalent to the larger models on the target classroom scene. Training cost is the lowest at 43~hours on a consumer-grade GPU.
+
+% \noindent\textbf{Mid-range tier (small):} For deployments with a moderate hardware budget---a decent IP camera and a standard Raspberry Pi cooling setup---the small variant offers the best accuracy-per-parameter ratio. Its pose mAP of 0.376 represents a 14\% improvement over nano for a $3.6\times$ increase in parameters, and its pipeline FPS of 76.7 still provides $2.6\times$ headroom. Training cost is essentially identical to nano (42.4~hours) because the larger batch size afforded by more VRAM offset the increased per-sample compute.
+
+% \noindent\textbf{Performance tier (medium):} For deployments where accuracy is the primary concern and the hardware budget permits high-resolution cameras and active cooling, the medium variant delivers the highest pose mAP at 0.401. Its pipeline FPS of 50.1 provides $1.7\times$ headroom, which is sufficient for 30~FPS operation but leaves less margin for future pipeline additions. The $2.1\times$ training-cost premium (89.9~hours) and the requirement for a more aggressive Hailo quantization configuration (10 epochs of knowledge-distillation fine-tuning with explicit loss-layer weighting, as described in Section~4.5) represent additional deployment friction relative to the lighter variants.
+
+% \subsubsection{Practical Implications for Part~2}
+
+% The engagement-analysis framework to be developed in the second phase of this thesis will consume the keypoint streams produced by whichever variant is deployed. The qualitative similarity of keypoint placement across all three models (Section~5.4) suggests that the geometric and temporal features derived from these keypoints---shoulder orientation, head tilt, wrist activity---will be largely invariant to model choice, provided the detection coverage is comparable. The primary factor affecting Part~2's accuracy is therefore likely to be detection recall on distant subjects (the back-row limitation identified in Section~5.4) rather than keypoint precision on detected subjects. This motivates the camera-placement strategy of dual front-and-back cameras recommended in Section~5.4, which would be beneficial regardless of which model variant is selected.
+
+% ══════════════════════════════════════════════════════════════════════════════
+% CHAPTER 5: RESULTS & ANALYSIS (draft)
+% ══════════════════════════════════════════════════════════════════════════════
+
+\section*{CHAPTER 5: RESULTS \& ANALYSIS (draft)}
+\addcontentsline{toc}{section}{\numberline{}CHAPTER 5: RESULTS \& ANALYSIS (draft)}
+\setcounter{section}{5}
+\setcounter{subsection}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Training Performance (FP32)}
+% ──────────────────────────────────────────────────────────────────────────────
+
+All three model variants were trained to the full 100-epoch schedule described in Section~4.3; early stopping was not triggered in any run. Validation was performed on the full 5{,}000-image \texttt{val2017} split (10{,}777 person instances, of which 2{,}307 are background-only images after the upper-body filtering described in Section~4.1). To ensure a consistent measurement environment across variants, every validation pass was executed on the RTX 3060 workstation using the Ultralytics framework (v8.4.23, PyTorch 2.10.0, CUDA 13.0) with a batch size of 16.
+
+\subsubsection{Convergence Behaviour}
+
+Figure~\ref{fig:training-loss} shows the box and keypoint regression losses for all three variants across the 100-epoch schedule. Three patterns are notable:
+
+\begin{itemize}
+    \item Validation loss (dashed) sits consistently below training loss (solid) for every model. This is expected: training loss is computed on heavily augmented mosaics, while validation uses clean images.
+    \item A pronounced downward step occurs near epoch~90, coinciding with the \texttt{close\_mosaic=10} setting disabling mosaic augmentation for the final ten epochs.
+    \item Larger models exhibit a wider train--val loss gap at convergence, indicating that the small and medium networks fit the augmented distribution more tightly than nano.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{Figures/training_loss_curves.png}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Box and keypoint regression losses over 100 epochs. Solid: training; dashed: validation. The step near epoch~90 corresponds to \texttt{close\_mosaic} disabling mosaic augmentation.}
+    \label{fig:training-loss}
+\end{figure}
+
+Figure~\ref{fig:training-map} plots the validation mAP@0.5:0.95 for box detection and keypoint regression. All three variants follow a monotonic trajectory with no overfitting. The nano model's best checkpoint was at epoch~100 (still improving), while the small and medium peaked at epochs~97 and~96 respectively, indicating the 100-epoch budget was sufficient for the larger models.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{Figures/training_map_curves.png}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Validation mAP@0.5:0.95 for box (left) and pose (right) over 100 epochs.}
+    \label{fig:training-map}
+\end{figure}
+
+\subsubsection{Final Validation Metrics}
+
+Table~\ref{tab:fp32-metrics} summarizes the final validation metrics of the three models on \texttt{val2017}. All numbers are reported for the best-performing checkpoint, which was selected automatically by Ultralytics based on a weighted combination of box and pose fitness scores.
+
+\begin{table}[H]
+\centering
+\caption{Validation metrics on COCO \texttt{val2017} (13-keypoint upper-body subset)}
+\label{tab:fp32-metrics}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Metric} & \textbf{YOLOv8n-pose} & \textbf{YOLOv8s-pose} & \textbf{YOLOv8m-pose} \\
+\hline
+\multicolumn{4}{|l|}{\textit{Model complexity}} \\
+\hline
+Parameters (M)            & 3.21   & 11.49  & 26.41  \\
+GFLOPs                    & 8.8    & 29.7   & 80.9   \\
+Layers (fused)            & 82     & 82     & 102    \\
+\hline
+\multicolumn{4}{|l|}{\textit{Bounding box detection}} \\
+\hline
+Precision                 & 0.808  & 0.827  & 0.838  \\
+Recall                    & 0.657  & 0.710  & 0.744  \\
+mAP@0.5                   & 0.758  & 0.808  & 0.836  \\
+mAP@0.5:0.95              & 0.527  & 0.585  & 0.619  \\
+\hline
+\multicolumn{4}{|l|}{\textit{Keypoint (pose) regression}} \\
+\hline
+Precision                 & 0.726  & 0.721  & 0.734  \\
+Recall                    & 0.451  & 0.474  & 0.473  \\
+mAP@0.5                   & 0.467  & 0.493  & 0.502  \\
+mAP@0.5:0.95              & 0.329  & 0.376  & 0.401  \\
+\hline
+\multicolumn{4}{|l|}{\textit{Inference speed (RTX~3060, batch=16, 640$\times$640)}} \\
+\hline
+Preprocess (ms/img)       & 0.3    & 0.3    & 0.3    \\
+Inference (ms/img)        & 2.0    & 4.3    & 10.2   \\
+Postprocess (ms/img)      & 0.3    & 0.3    & 0.3    \\
+\hline
+\end{tabular}
+\end{table}
+
+Scaling from nano to small increases pose mAP@0.5:0.95 by $+0.047$ (14.3\% relative) at $3.6\times$ more parameters. The step from small to medium yields only $+0.025$ (6.6\% relative) for an additional $2.3\times$ parameters, following the diminishing-returns pattern reported for the full 17-keypoint COCO benchmark.
+
+The precision--recall split reveals that larger models primarily improve \emph{detection recall} (box recall: 0.66 $\to$ 0.74) rather than keypoint precision ($\approx$0.72--0.73 across all three). The mAP improvement from~s to~m comes from sharper keypoint localisation at tight IoU thresholds, not from detecting additional joints.
+
+\subsubsection{Training Cost}
+
+Table~\ref{tab:training-cost} lists the wall-clock training cost for each variant. Training times reflect the per-model GPU assignment described in Section~4.3 (RTX~3050 for nano, RTX~3060 for small and medium).
+
+\begin{table}[H]
+\centering
+\caption{Training time summary (100 epochs, imgsz~640, full \texttt{train2017}~+~\texttt{val2017})}
+\label{tab:training-cost}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Model} & \textbf{GPU} & \textbf{Time per epoch} & \textbf{Total time} \\
+\hline
+YOLOv8n-pose  & RTX 3050 (4\,GB)  & 25.9 min & 43.1 h \\
+YOLOv8s-pose  & RTX 3060 (12\,GB) & 25.5 min & 42.4 h \\
+YOLOv8m-pose  & RTX 3060 (12\,GB) & 54.0 min & 89.9 h \\
+\hline
+\end{tabular}
+\end{table}
+
+The small model completed training in the same wall-clock time as nano because the larger batch size (32 vs.~16) on the RTX~3060 offset the per-sample compute increase. The medium model required approximately twice the training time due to memory-constrained batch size~16 at 80.9\,GFLOPs.
+
+% ──────────────────────────────────────────────────────────────────────────────
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Quantization Impact (FP32 $\rightarrow$ INT8)}
+% ──────────────────────────────────────────────────────────────────────────────
+
+To assess the accuracy cost of post-training quantization, the three compiled HEF files were evaluated on the full COCO \texttt{val2017} split (5{,}000 images, 13-keypoint upper-body annotations) by running each HEF on the Hailo-8 device via HailoRT. A custom Python evaluation script applied the same 13-keypoint post-processing used in the deployed pipeline (NMS IoU threshold~0.7, score threshold~0.001, maximum 300~detections per image) and computed COCO keypoint mAP via \texttt{pycocotools} with OKS sigmas corresponding to the 13 retained keypoints.
+
+Table~\ref{tab:quant-impact} presents the INT8 keypoint accuracy alongside the FP32 reference from Section~5.1.
+
+\begin{table}[H]
+\centering
+\caption{Keypoint accuracy: FP32 (Ultralytics \texttt{yolo pose val}) vs.\ INT8 (HEF on Hailo-8, custom post-process with matching thresholds: \texttt{score\_thresh=0.001}, \texttt{nms\_iou=0.7}, \texttt{max\_det=300})}
+\label{tab:quant-impact}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|cc|cc|}
+\hline
+\textbf{Model} & \multicolumn{2}{c|}{\textbf{FP32 (Section~5.1)}} & \multicolumn{2}{c|}{\textbf{INT8 (HEF on Hailo-8)}} \\
+\cline{2-5}
+               & kpt mAP@0.5 & kpt mAP@0.5:0.95 & kpt mAP@0.5 & kpt mAP@0.5:0.95 \\
+\hline
+YOLOv8n-pose   & 0.467 & 0.329 & 0.773 & 0.417 \\
+YOLOv8s-pose   & 0.493 & 0.376 & 0.681 & 0.257$^{*}$ \\
+YOLOv8m-pose   & 0.502 & 0.401 & 0.870 & 0.556 \\
+\hline
+\end{tabular}
+\\[4pt]
+\raggedright\small $^{*}$Anomalous result discussed below.
+\end{table}
+
+\noindent\textbf{Methodological caveat.} The FP32 and INT8 columns were produced by different evaluation pipelines: Ultralytics' built-in validation vs.\ the custom Python post-processor on HailoRT. Although post-processing thresholds were matched (Table~\ref{tab:quant-impact} caption), the underlying NMS implementations, letterboxing, and score handling differ. The INT8 mAP appearing \emph{higher} than FP32 for nano and medium---physically impossible from quantization alone---confirms that pipeline methodology dominates the observed differences.
+
+Despite this limitation, two conclusions can be drawn:
+
+\begin{itemize}
+    \item \textbf{Nano and medium preserve accuracy.} Both achieve INT8 keypoint mAP@0.5:0.95 comfortably above their FP32 baselines (0.417 vs.\ 0.329 for nano; 0.556 vs.\ 0.401 for medium). This is consistent with the \texttt{a16\_w16} output-layer precision and, for medium, the 10-epoch knowledge-distillation fine-tuning described in Section~4.5.
+
+    \item \textbf{Small shows lower INT8 accuracy.} The small variant's INT8 mAP@0.5:0.95 of 0.257 falls below its FP32 value of 0.376. However, its INT8 mAP@0.5 of 0.681 exceeds the FP32 mAP@0.5 of 0.493, indicating that detection and coarse localisation are preserved; the degradation is concentrated at tight IoU thresholds. Visual inspection confirms correct keypoint placement, ruling out fundamental failure. The small model likely occupies an intermediate regime---large enough to be sensitive to INT8 truncation, but not receiving the targeted fine-tuning recovery applied to medium. Its \texttt{.alls} was copied from nano without adaptation (Section~6.3).
+\end{itemize}
+
+A rigorous apples-to-apples comparison would require running both FP32 and INT8 through an identical pipeline. This was attempted via the Hailo SDK emulator on a cloud instance, but the emulator's memory requirements prevented completion of the full 5{,}000-image evaluation. The on-device results reported here provide sufficient evidence that quantization preserves accuracy for nano and medium, and that the small variant warrants \texttt{.alls} configuration tuning in future work.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Edge Inference Performance}
+% ──────────────────────────────────────────────────────────────────────────────
+
+This section evaluates the three compiled HEFs on the deployment platform: a Raspberry Pi 5 with the Hailo-8 AI HAT+. Two measurements are reported: an accelerator-only benchmark using \texttt{hailortcli} (intrinsic Hailo-8 throughput, isolated from the host CPU) and an end-to-end GStreamer pipeline benchmark on representative classroom content. A CPU-only baseline for the nano variant quantifies the accelerator benefit.
+
+Benchmarks were run with display synchronisation disabled (\texttt{-{}-disable-sync}) and Python callbacks disabled (\texttt{-{}-disable-callback}) to measure compute capacity rather than playback rate. Table~\ref{tab:bench-methodology} summarises the test clip.
+
+\begin{table}[H]
+\centering
+\caption{Pipeline benchmark test-clip specifications}
+\label{tab:bench-methodology}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Property} & \textbf{Value} \\
+\hline
+Scene content     & Seated university classroom, 23--24 visible people, fixed camera \\
+Resolution        & $1280\times720$ \\
+Frame rate        & 30~FPS \\
+Container / codec & MP4 / H.264 \\
+Pixel format      & \texttt{yuv420p} (8-bit, 4:2:0 --- hardware-decodable on Pi~5) \\
+Bit rate          & 1.12\,Mbit/s \\
+Audio             & Opus (not processed by the pipeline) \\
+Source            & Promotional classroom footage, Altima Security Technology\footnotemark \\
+\hline
+\end{tabular}
+\end{table}
+\footnotetext{Altima Security Technologies, ``Altima IP CAMERA Class Room,'' YouTube, uploaded 26 August 2017. Available: \url{https://www.youtube.com/watch?v=EPf9O7UXRoM}. Retrieved April 2026. Used for non-commercial academic benchmarking.}
+
+The \texttt{yuv420p} pixel format is supported by the Pi~5's V4L2 hardware decoder, so decode is offloaded from the CPU. The scene's 20+ simultaneous detections produce a realistic post-processing and overlay load.
+
+\subsubsection{Accelerator Benchmark (\texttt{hailortcli})}
+
+Table~\ref{tab:hailortcli} lists the \texttt{hailortcli benchmark} results for each HEF. The reported streaming FPS and hardware latency are averages over the full benchmark window (approximately 15~seconds per mode).
+
+\begin{table}[H]
+\centering
+\caption{Accelerator-only throughput and latency on Hailo-8 (\texttt{hailortcli benchmark})}
+\label{tab:hailortcli}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Model} & \textbf{FPS (hw-only)} & \textbf{FPS (streaming)} & \textbf{HW latency} & \textbf{Frames measured} \\
+\hline
+YOLOv8n-pose  & 131.32  & 131.25  & 5.72\,ms   & 1{,}974 \\
+YOLOv8s-pose  & 69.45   & 69.45   & 11.85\,ms  & 1{,}044 \\
+YOLOv8m-pose  & 31.53   & 31.53   & 26.69\,ms  & 474 \\
+\hline
+\end{tabular}
+\end{table}
+
+Throughput scales inversely with model size: nano at 131~FPS, small at 69~FPS, medium at 31.5~FPS. The throughput ratio (4.7:2.2:1) closely tracks the inverse GFLOPs ratio, confirming compute-bound rather than memory-bound behaviour on the Hailo-8 dataflow architecture. Power measurement was not available on the Pi AI HAT+; the manufacturer's specification of $<$2.5\,W sustained is cited instead.
+
+\subsubsection{End-to-End Pipeline Throughput}
+
+The custom GStreamer pipeline (\texttt{hailo-custom-pose}) was benchmarked on the classroom clip. FPS was measured via \texttt{fpsdisplaysink}; the first sample was discarded as warm-up. Table~\ref{tab:pipeline-fps} and Figure~\ref{fig:edge-fps} present the results.
+
+\begin{table}[H]
+\centering
+\caption{End-to-end pipeline throughput on the classroom test clip (decode + Hailo-8 inference + custom post-process + overlay)}
+\label{tab:pipeline-fps}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Mean FPS} & \textbf{Range} & \textbf{Std.\ dev.} & \textbf{Dropped frames} \\
+\hline
+YOLOv8n-pose  & 79.90 & 74.8\,--\,85.6 & 1.68 & 0 \\
+YOLOv8s-pose  & 76.74 & 67.8\,--\,81.7 & 2.12 & 0 \\
+YOLOv8m-pose  & 50.07 & 48.8\,--\,51.0 & 0.41 & 0 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{Figures/edge_inference_fps.png}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Hailo-8 accelerator-only throughput (\texttt{hailortcli}) vs.\ end-to-end pipeline throughput on the classroom test clip, measured on the Raspberry Pi~5 with Hailo-8 AI HAT+. The horizontal reference indicates the 30~FPS source rate.}
+    \label{fig:edge-fps}
+\end{figure}
+
+All three variants exceed the 30~FPS source rate with zero dropped frames, confirming real-time viability. The low standard deviation ($<$2\,FPS) indicates stable throughput, aided by hardware-accelerated H.264 decode on the \texttt{yuv420p} source.
+
+A key asymmetry distinguishes two operating regimes:
+
+\begin{itemize}
+    \item \textbf{Nano and small are CPU-bound.} Their accelerator-only FPS (131, 69.5) far exceeds their pipeline FPS (79.9, 76.7). The Hailo-8 sits idle waiting for host-side stages (colour conversion, post-processing, overlay). The n-to-s pipeline difference of only 3~FPS---despite a $1.9\times$ accelerator gap---confirms the CPU as the bottleneck.
+    \item \textbf{Medium is accelerator-bound.} Its pipeline FPS (50.1) exceeds its \texttt{hailortcli} FPS (31.5) because the GStreamer pipeline's asynchronous queues overlap decode, inference, and post-processing across consecutive frames, hiding transfer overhead.
+\end{itemize}
+
+\noindent Choosing medium over nano costs $\sim$30\,FPS (50 vs.~80), but both remain well above the 30\,FPS threshold. For the classroom use case, which analyses behaviour over multi-second windows, the per-frame latency difference is imperceptible.
+
+\subsubsection{CPU-Only Baseline}
+
+To quantify the benefit of dedicated accelerator hardware, the nano model's ONNX export was run on the Raspberry Pi 5's Cortex-A76 CPU via ONNX Runtime, with warm-up and synthetic $640\times640$ inputs. Table~\ref{tab:cpu-baseline} compares the three operating points for the nano variant. Figure~\ref{fig:cpu-vs-hailo} presents the same data graphically.
+
+\begin{table}[H]
+\centering
+\caption{YOLOv8n-pose throughput across three operating points on the Raspberry Pi 5}
+\label{tab:cpu-baseline}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|p{8.5cm}|c|c|}
+\hline
+\textbf{Configuration} & \textbf{FPS} & \textbf{Speed-up} \\
+\hline
+CPU-only (ONNX Runtime, Cortex-A76)                    & 6.41    & $1.0\times$ \\
+Hailo-8 accelerator-only (\texttt{hailortcli})          & 131.25  & $20.5\times$ \\
+Full pipeline on classroom clip                         & 79.90   & $12.5\times$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{Figures/cpu_vs_hailo_nano.png}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont YOLOv8n-pose throughput on the Raspberry Pi 5 in three configurations: CPU-only, Hailo-8 accelerator-only, and the full end-to-end pipeline on the classroom test clip.}
+    \label{fig:cpu-vs-hailo}
+\end{figure}
+
+The CPU-only baseline of 6.41~FPS confirms that the Pi~5's CPU alone is insufficient for real-time pose estimation. The Hailo-8 provides a $20.5\times$ raw speed-up; the full pipeline delivers $12.5\times$ over CPU-only, with the gap attributable to host-side stages (colour conversion, post-processing, overlay rendering). Hardware-accelerated H.264 decode keeps the video decode stage off the CPU; non-\mbox{4:2:0} or higher-bit-depth sources would incur additional software-decode cost.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Qualitative Results}
+% ──────────────────────────────────────────────────────────────────────────────
+
+Each HEF was run through the deployed \texttt{hailo-custom-pose} GStreamer pipeline on the Raspberry Pi~5, and the output video---with C++ overlay, bounding boxes, confidence scores, tracker IDs, and 13-keypoint skeletons---was recorded directly from the pipeline. Representative frames were extracted at matching timestamps for cross-model comparison. The classroom scene contains approximately 23--24 visible students across four rows of desks, with one instructor standing at the back.
+
+\begin{figure}[H]
+    \centering
+    \textbf{(a) YOLOv8n-pose (nano)}\\[2pt]
+    \includegraphics[width=0.85\textwidth]{Figures/frame_n_06s.png}\\[6pt]
+    \textbf{(b) YOLOv8s-pose (small)}\\[2pt]
+    \includegraphics[width=0.85\textwidth]{Figures/frame_s_06s.png}\\[6pt]
+    \textbf{(c) YOLOv8m-pose (medium)}\\[2pt]
+    \includegraphics[width=0.85\textwidth]{Figures/frame_m_06s.png}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Cross-model comparison at $t=6$\,s. Frames recorded directly by the deployed pipeline on the Raspberry Pi~5.}
+    \label{fig:qual-06}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \textbf{(a) YOLOv8n-pose (nano)}\\[2pt]
+    \includegraphics[width=0.85\textwidth]{Figures/frame_n_12s.png}\\[6pt]
+    \textbf{(b) YOLOv8s-pose (small)}\\[2pt]
+    \includegraphics[width=0.85\textwidth]{Figures/frame_s_12s.png}\\[6pt]
+    \textbf{(c) YOLOv8m-pose (medium)}\\[2pt]
+    \includegraphics[width=0.85\textwidth]{Figures/frame_m_12s.png}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Cross-model comparison at $t=12$\,s (maximum-detection frame). The medium variant detects 1--3 more subjects than the lighter variants, primarily in the back row.}
+    \label{fig:qual-12}
+\end{figure}
+
+Table~\ref{tab:qual-summary} summarises the per-frame detection counts and key observations across both timestamps.
+
+\begin{table}[H]
+\centering
+\caption{Qualitative comparison across model variants}
+\label{tab:qual-summary}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Observation} & \textbf{Nano} & \textbf{Small} & \textbf{Medium} \\
+\hline
+Detections at $t=6$\,s       & $\sim$20 & $\sim$20 & $\sim$20 \\
+Detections at $t=12$\,s      & $\sim$20 & $\sim$20 & $\sim$22 \\
+Confidence range              & 60--68\% & 60--69\% & 60--70\% \\
+Skeleton correctness          & \multicolumn{3}{c|}{No cross-person errors in any frame} \\
+Back-row misses               & 3--4     & 3--4     & 2--3 \\
+Standing instructor detected  & Intermittent & Intermittent & Consistent \\
+Max tracker ID at $t=12$\,s   & $\sim$39 & $\sim$28 & $\sim$30 \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent Three findings emerge from the visual inspection:
+
+\begin{enumerate}
+    \item \textbf{Keypoint quality is consistent across models.} All three variants produce anatomically plausible 13-keypoint upper-body skeletons with no cross-person keypoint assignment errors observed in any inspected frame.
+
+    \item \textbf{Detection coverage is camera-limited, not model-limited.} The three variants agree on which students are detected and which are missed. Under-detection is concentrated on the back row, where subjects occupy fewer than $\sim$30 pixels in height at 720p. The medium variant picks up 1--3 additional back-row detections, but the dominant limitation is input resolution and camera geometry, not model capacity.
+
+    \item \textbf{Tracker stability varies.} The nano model's higher maximum tracker ID ($\sim$39 vs.\ $\sim$30 for medium at the same timestamp) suggests more frequent track loss and re-acquisition, likely due to lower detection confidence on marginal subjects. For Part~2's temporal engagement analysis, which relies on consistent per-person trajectories, the medium model's more stable tracking may be advantageous.
+\end{enumerate}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Comparative Analysis and Deployment Recommendation}
+% ──────────────────────────────────────────────────────────────────────────────
+
+Table~\ref{tab:final-summary} consolidates the key metrics from the preceding sections into a single comparison. The 30~FPS real-time threshold---the minimum frame rate required for continuous pose tracking in the classroom engagement pipeline---is used as the deployment viability criterion.
+
+\begin{table}[H]
+\centering
+\caption{Consolidated comparison of the three YOLOv8-Pose upper-body variants}
+\label{tab:final-summary}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Metric} & \textbf{YOLOv8n-pose} & \textbf{YOLOv8s-pose} & \textbf{YOLOv8m-pose} \\
+\hline
+\multicolumn{4}{|l|}{\textit{Model complexity}} \\
+\hline
+Parameters             & 3.21\,M    & 11.49\,M   & 26.41\,M    \\
+GFLOPs                 & 8.8        & 29.7       & 80.9        \\
+\hline
+\multicolumn{4}{|l|}{\textit{FP32 accuracy (Section~5.1, Ultralytics val)}} \\
+\hline
+Box mAP@0.5:0.95       & 0.527      & 0.585      & 0.619       \\
+Pose mAP@0.5:0.95      & 0.329      & 0.376      & 0.401       \\
+\hline
+\multicolumn{4}{|l|}{\textit{INT8 accuracy (Section~5.2, HEF on Hailo-8)}} \\
+\hline
+Pose mAP@0.5:0.95      & 0.417      & 0.257$^{*}$ & 0.556      \\
+\hline
+\multicolumn{4}{|l|}{\textit{Hailo-8 accelerator (Section~5.3)}} \\
+\hline
+FPS (hailortcli)       & 131.2      & 69.5       & 31.5        \\
+HW latency             & 5.72\,ms   & 11.85\,ms  & 26.69\,ms   \\
+\hline
+\multicolumn{4}{|l|}{\textit{End-to-end pipeline on classroom clip (Section~5.3)}} \\
+\hline
+Pipeline FPS           & 79.9       & 76.7       & 50.1        \\
+FPS headroom over 30   & $2.7\times$ & $2.6\times$ & $1.7\times$ \\
+Dropped frames         & 0          & 0          & 0           \\
+\hline
+\multicolumn{4}{|l|}{\textit{Training cost (Section~5.1)}} \\
+\hline
+Total training time    & 43.1\,h    & 42.4\,h    & 89.9\,h     \\
+\hline
+\end{tabular}
+\\[4pt]
+\raggedright\small $^{*}$Anomalous result attributed to quantization sensitivity; see Section~5.2.
+\end{table}
+
+\subsubsection{All Variants Are Deployment-Viable}
+
+The central finding of this chapter is that all three model variants exceed the 30~FPS real-time threshold on the target platform with zero dropped frames and produce qualitatively indistinguishable keypoint output on classroom content. This means the deployment decision is not ``which model works'' but rather ``which model best fits the deployment context.'' The following tiered recommendation reflects this.
+
+\subsubsection{Tiered Deployment Recommendation}
+
+\begin{table}[H]
+\centering
+\caption{Deployment recommendation by budget tier}
+\label{tab:deploy-tiers}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|l|p{8cm}|}
+\hline
+\textbf{Tier} & \textbf{Model} & \textbf{Rationale} \\
+\hline
+Budget      & Nano   & 79.9~FPS ($2.7\times$ headroom). Lowest accuracy (mAP 0.329) but qualitatively equivalent keypoints on classroom content. Leaves CPU budget for future pipeline extensions. \\
+\hline
+Mid-range   & Small  & 76.7~FPS ($2.6\times$ headroom). 14\% mAP improvement over nano at same training cost. Best accuracy-per-parameter ratio. \\
+\hline
+Performance & Medium & 50.1~FPS ($1.7\times$ headroom). Highest accuracy (mAP 0.401) and most stable tracking. Requires aggressive quantization config and $2.1\times$ longer training. \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Practical Implications for Part~2}
+
+The engagement framework in Part~2 will consume the 13-keypoint streams produced by whichever variant is deployed. Since keypoint placement is qualitatively consistent across all three models (Section~5.4), the geometric and temporal features (shoulder orientation, head tilt, wrist activity) should be largely model-invariant. The primary factor affecting Part~2's accuracy is detection recall on distant subjects---a camera-placement issue, not a model-capacity issue.

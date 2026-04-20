@@ -1,0 +1,60 @@
+\section*{CHAPTER 2: RELATED WORK(draft)}
+\addcontentsline{toc}{section}{\numberline{}CHAPTER 2: RELATED WORK(draft)}
+\setcounter{section}{2}
+\setcounter{subsection}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+
+\subsection{YOLO-Pose for Human Pose Estimation}
+
+Human pose estimation has traditionally followed multi-stage approaches that separate person localization from keypoint prediction. Top-down methods, such as HRNet\cite{sun2019deephighresolutionrepresentationlearning}, first detect each person with a bounding box detector and then run a dedicated pose network on each cropped region. Bottom-up methods, such as OpenPose\cite{cao2019openposerealtimemultiperson2d}, detect all keypoints simultaneously and group them into individuals using Part Affinity Fields. While both are highly accurate, their computational cost is significant—top-down latency scales linearly with crowd size, and bottom-up methods require complex post-processing to associate joints across people.\\\\
+Single-stage methods eliminate this bottleneck by unifying detection and keypoint regression into a single forward pass. YOLO-Pose\cite{maji2022yoloposeenhancingyolomulti} and KAPAO\cite{mcnally2022rethinkingkeypointrepresentationsmodeling} were among the first to extend the YOLO detection framework with a keypoint head, introducing Object Keypoint Similarity (OKS) as a loss term so that bounding boxes and joint positions are learned jointly. Ultralytics' YOLOv8-Pose\cite{sapkota2026ultralyticsyoloevolutionoverview} extends this paradigm with a decoupled keypoint head that regresses bounding boxes and joint positions simultaneously. The model is trained end-to-end on the COCO Keypoints dataset\cite{lin2015microsoftcococommonobjects} (17 keypoints per person) and features:
+\begin{itemize}
+    \item \textbf{A C2f-based backbone} for efficient feature extraction.
+    \item \textbf{A PANet neck} for multi-scale fusion.
+\end{itemize}
+YOLOv8-Pose ships in five sizes (nano through extra-large) and was selected for this work for three primary reasons:
+\begin{enumerate}
+    \item \textbf{Constant Latency:} The single-stage design keeps per-frame latency constant regardless of crowd density, which is critical for multi-student classrooms.
+    \item \textbf{Scalability:} The range of model sizes enables systematic benchmarking on resource-constrained hardware.
+    \item \textbf{Deployment Support:} The Hailo Model Zoo\cite{hailo_model_zoo} provides official pre-compiled support for YOLOv8-Pose, ensuring a validated path from training to edge deployment.
+\end{enumerate}
+
+\subsection{Edge Deployment \& Model Optimization}
+Deploying deep learning models on edge devices requires balancing inference speed, power consumption, and accuracy. Several dedicated AI accelerators target this space, each with distinct trade-offs:
+\begin{itemize}
+    \item \textbf{NVIDIA Jetson}\cite{nvidia_jetson_modules}\textbf{:} Offers broad framework support and GPU-accelerated inference, but draws 5–15W and is priced higher than alternatives.
+    \item \textbf{Google Coral Edge TPU}\cite{google_coral_edge_tpu}\textbf{:} Highly power-efficient (4 TOPS at ~2W), but is restricted to INT8 TensorFlow Lite models and has seen limited product updates.
+    \item \textbf{Hailo-8}\cite{hailo8_accelerator}\textbf{:} Delivers 26 TOPS at under 2.5W through a proprietary dataflow architecture that eliminates the need for external DRAM. It achieves one of the highest performance-per-watt ratios currently available.
+\end{itemize}
+The Hailo-8 is available as a dedicated HAT+ board for the Raspberry Pi 5, connecting via a single-lane PCIe interface, and supports TensorFlow, PyTorch, and ONNX models.\\\\
+A key step in preparing models for these edge accelerators is quantization—converting floating-point weights to lower-precision integers\cite{jacob2017quantizationtrainingneuralnetworks}. The Hailo Dataflow Compiler employs Post-Training Quantization (PTQ) by default. It parses an ONNX model, profiles it against the Hailo-8 architecture, and maps the FP32 weights to INT8 with minimal accuracy loss to produce an optimized Hailo Executable Format (HEF) binary.\\\\
+The Hailo Model Zoo\cite{hailo_model_zoo} provides pre-compiled HEF files and retraining instructions for YOLOv8-Pose (medium variant) for both Hailo-8 and Hailo-8L. Furthermore, practical deployment guides\cite{core_electronics_yolo_pose} demonstrate that this specific Raspberry Pi AI HAT combination is viable for real-time skeletal inference, validating the pipeline adopted in this work.
+
+\subsection{Upper-Body Pose as a Classroom-Relevant Keypoint Subset}
+Standard pose models predict 17 COCO keypoints\cite{lin2015microsoftcococommonobjects} covering the full body. In seated classrooms, however, the lower extremities (knees and ankles) are almost entirely hidden beneath desks and carry minimal signal about attentional state. Recent work supports this: Chen et al.\cite{Chen_et_al} proposed JointBDOE, a one-stage framework for joint body detection and orientation estimation, and demonstrated that body orientation alone serves as a robust engagement proxy in occluded multi-student scenes where facial landmarks are unavailable. Tarigan et al.\cite{Tarigan_et_al} showed that combining YOLOv8 detection with MediaPipe pose estimation achieves faster and more accurate engagement classification compared to conventional approaches, confirming the viability of lightweight pose-based pipelines for this application.\\\\
+This motivates the keypoint reduction adopted in this work. We reduce the output from 17 keypoints to 13, removing the knees and ankles while retaining specific upper-body clusters to track behavior:
+\begin{itemize}
+    \item \textbf{Facial Keypoints (Nose, Eyes, Ears):} Enables head pose approximation without requiring a dedicated face detector.
+    \item \textbf{Torso Anchors (Shoulders, Hips):} Establishes the orientation of the student's body.
+    \item \textbf{Arm Keypoints (Elbows, Wrists):} Captures active classroom behaviors, such as writing or raising a hand.
+\end{itemize}
+Beyond relevance, reducing the output channels in the pose head lowers the parameter count and per-frame inference cost—a direct benefit when targeting the Hailo-8 edge platform.
+
+% ══════════════════════════════════════════════════════════════════════════════
+% REFERENCE KEY
+% ══════════════════════════════════════════════════════════════════════════════
+% [REF1-OpenPose]     Cao et al., "OpenPose: Realtime Multi-Person 2D Pose Estimation Using Part Affinity Fields," IEEE TPAMI, 2021. https://arxiv.org/abs/1812.08008
+% [REF2-HRNet]        Sun et al., "Deep High-Resolution Representation Learning for Human Pose Estimation," CVPR, 2019. https://arxiv.org/abs/1902.09212
+% [REF3-YOLOPose]     Maji et al., "YOLO-Pose: Enhancing YOLO for Multi Person Pose Estimation Using Object Keypoint Similarity Loss," CVPR Workshops, 2022. https://arxiv.org/abs/2204.06806
+% [REF4-KAPAO]        McNally et al., "Rethinking Keypoint Representations: Modeling Keypoints and Poses as Objects for Multi-Person Human Pose Estimation," ECCV, 2022. https://arxiv.org/abs/2111.08557
+% [REF5-Ultralytics]  Jocher et al., "Ultralytics YOLO," 2023. https://github.com/ultralytics/ultralytics
+% [REF6-COCO]         Lin et al., "Microsoft COCO: Common Objects in Context," ECCV, 2014. https://arxiv.org/abs/1405.0312
+% [REF7-HailoZoo]     Hailo AI, "Hailo Model Zoo," GitHub. https://github.com/hailo-ai/hailo_model_zoo
+% [REF8-Quantization] Jacob et al., "Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference," CVPR, 2018. https://arxiv.org/abs/1712.05877
+% [REF9-Chen]         Chen et al., "A Novel Student Engagement Analysis of Real Classroom Teaching Using Unified Body Orientation Estimation," Sensors, 2025. https://www.mdpi.com/1424-8220/25/20/6421
+% [REF10-Tarigan]     Tarigan et al., "Lighter Student Engagement Recognition in a Classroom Environment Using Skeletal Keypoints," IAENG IJCS, 2025. https://www.iaeng.org/IJCS/issues_v52/issue_6/IJCS_52_6_35.pdf
+% [REF11-CoreElec]    Core Electronics, "YOLO Pose Estimation on the Raspberry Pi AI HAT+," 2024. https://core-electronics.com.au/guides/yolo-pose-estimation-on-the-raspberry-pi-hat-writing-custom-python-code/
+% [REF12-Hailo8]      Hailo AI, "Hailo-8 AI Accelerator." https://hailo.ai/products/ai-accelerators/hailo-8-ai-accelerator/
+% [REF13-Coral]       Google, "Coral Edge TPU." https://coral.ai/products/accelerator/
+% [REF14-Jetson]      NVIDIA, "Jetson Modules." https://developer.nvidia.com/embedded/jetson-modules

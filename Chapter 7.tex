@@ -1,0 +1,161 @@
+% % ══════════════════════════════════════════════════════════════════════════════
+% % CHAPTER 7: CONCLUSION (draft)
+% % ══════════════════════════════════════════════════════════════════════════════
+
+% \section*{CHAPTER 7: CONCLUSION (draft)}
+% \addcontentsline{toc}{section}{\numberline{}CHAPTER 7: CONCLUSION (draft)}
+% \setcounter{section}{7}
+% \setcounter{subsection}{0}
+% \setcounter{figure}{0}
+% \setcounter{table}{0}
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Summary of Contributions}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% This report presented Part~1 of a two-part, privacy-first framework for classroom engagement analysis. The work focused on the model customization and edge deployment pipeline---taking a standard YOLOv8-Pose architecture, modifying it for upper-body-only keypoint estimation, and deploying it on a Raspberry Pi~5 with a Hailo-8 neural network accelerator. Three contributions were delivered.
+
+% \textbf{First}, a custom 13-keypoint upper-body YOLOv8-Pose model family was developed. Three variants---nano (3.2\,M parameters), small (11.5\,M), and medium (26.4\,M)---were trained on a filtered subset of the COCO Keypoints 2017 dataset, retaining only the 13 upper-body joints (head, shoulders, elbows, wrists, and hips) relevant to seated classroom engagement analysis. The models achieved FP32 pose mAP@0.5:0.95 of 0.329, 0.376, and 0.401 respectively on the COCO \texttt{val2017} split, with clean convergence over the full 100-epoch training schedule and no evidence of overfitting.
+
+% \textbf{Second}, a complete and documented pipeline was established covering every stage from PyTorch training through ONNX export, Hailo post-training quantization and compilation, to deployment via a custom GStreamer pipeline with a C++ post-processing library adapted for 13 keypoints. The pipeline is reproducible: all training scripts, dataset preparation tools, Hailo allocation scripts, and compilation code are available in the project repository, and the dual-environment workflow (Section~4.4) is scripted for portability.
+
+% \textbf{Third}, a comparative benchmark of all three model variants was conducted, evaluating the tradeoff between accuracy and inference speed on the target edge hardware. The benchmark used a classroom video clip with 23--24 visible students, representative of the intended deployment scenario. All three variants exceeded the 30~FPS real-time threshold with zero dropped frames: nano at 79.9~FPS, small at 76.7~FPS, and medium at 50.1~FPS. A CPU-only baseline confirmed that the Hailo-8 accelerator provides a $20.5\times$ speed-up over the Pi~5's Cortex-A76 cores for the nano variant, with the full end-to-end pipeline delivering a $12.5\times$ improvement.
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Key Findings}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% Several findings emerged from the experimental evaluation that were not anticipated at the outset of the project.
+
+% \textbf{All three variants are deployment-viable.} The initial expectation was that the medium model would be too computationally expensive for real-time operation on the Hailo-8, creating a forced choice between accuracy (medium) and speed (nano). In practice, even the medium variant sustains 50~FPS---$1.7\times$ the 30~FPS target---making the deployment decision one of budget and headroom rather than feasibility.
+
+% \textbf{The pipeline is CPU-bound, not accelerator-bound, for the lighter models.} The nano and small models achieve 131 and 69.5~FPS respectively on the Hailo-8 silicon alone, but the end-to-end pipeline throughput converges to 77--80~FPS for both, limited by host-side stages (colour conversion, post-processing, overlay rendering). This means that further reductions in model size---or future Hailo hardware with higher TOPS---would not improve end-to-end throughput without corresponding optimisation of the CPU-side pipeline.
+
+% \textbf{Quantization impact is model-size-dependent and configuration-sensitive.} The nano and medium models preserved keypoint accuracy through INT8 quantization, while the small model exhibited lower accuracy under the same evaluation conditions. Analysis of the Hailo allocation scripts revealed that the small model used an identical quantization configuration to the nano model, without the targeted fine-tuning recovery applied to the medium variant. This suggests that mid-sized models require dedicated quantization tuning rather than inheriting configurations from smaller variants.
+
+% \textbf{Detection coverage is camera-limited, not model-limited.} All three variants detected the same $\sim$20 of 23--24 visible students on the classroom benchmark clip, with identical failure cases on distant and heavily occluded subjects. The detection ceiling is set by input resolution and camera geometry, not by model capacity.
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Limitations}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% This work has several limitations that should be considered when interpreting the results.
+
+% \textbf{No classroom-collected dataset.} All training was performed on the COCO Keypoints 2017 dataset, and all deployment benchmarking used a third-party promotional video of a classroom setting. While the COCO dataset provides a large and diverse training base, it does not specifically represent the seated, desk-occluded, rear-view poses typical of classroom environments. A purpose-collected classroom dataset with institutional ethics approval would strengthen both the training and evaluation phases.
+
+% \textbf{No unified quantization evaluation.} The FP32 and INT8 accuracy numbers reported in Section~5.2 were produced by different evaluation pipelines (Ultralytics validation vs.\ custom post-processor on HailoRT), making direct numerical comparison unreliable. An apples-to-apples comparison through a single pipeline was attempted but could not be completed due to the Hailo SDK emulator's memory requirements. The on-device evaluation provides evidence that quantization preserves accuracy, but a rigorous controlled comparison remains outstanding.
+
+% \textbf{Part~1 only.} This report covers the perception pipeline---model training, quantization, and edge deployment. No engagement metric has been computed from the keypoint outputs. The value of the upper-body pose estimation approach for engagement analysis is motivated by the literature (Section~2) and supported by the qualitative results (Section~5.4), but is not yet empirically validated.
+
+% \textbf{Single-camera, single-stream evaluation.} All benchmarks used a single camera feed processed by one Hailo-8 device. Multi-camera deployments, multi-stream processing on a single device, and long-duration thermal stability under sustained load were not evaluated.
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Connection to Part~2}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% The pipeline developed in this report produces, for each detected person in each frame, a set of 13 upper-body keypoint coordinates with associated confidence scores, linked across frames by a per-person tracker ID. This output is the input to Part~2 of the thesis, which will develop a mathematical framework for translating these keypoint streams into a continuous engagement metric.
+
+% The planned approach, as outlined in Section~1.2, involves two complementary analyses. First, a geometric analysis of upper-body orientation and Visual Focus of Attention (VFOA), derived from shoulder-line angles, head tilt (estimated from ear and eye keypoint positions), and torso orientation relative to the assumed front-of-classroom direction. Second, a temporal variance analysis operating on sliding windows of keypoint trajectories, designed to distinguish active behaviours (e.g., writing, raising a hand) from passive states (e.g., slumping, stillness) based on the magnitude and periodicity of wrist and shoulder displacement over time.
+
+% The qualitative evaluation (Section~5.4) provides preliminary evidence that the pipeline's keypoint output is suitable for this purpose: the upper-body skeletons are anatomically plausible, temporally stable (via the tracker), and consistent across model variants. The tiered deployment recommendation (Section~5.5) ensures that Part~2's development is not constrained by the model choice made in Part~1---the engagement features will be computed from the same 13-keypoint schema regardless of which variant is deployed.
+
+% % ──────────────────────────────────────────────────────────────────────────────
+% \subsection{Future Work}
+% % ──────────────────────────────────────────────────────────────────────────────
+
+% Beyond the immediate connection to Part~2, several directions for extending the current work are identified.
+
+% \textbf{Quantization recovery for the small model.} The most actionable improvement is to re-optimize the YOLOv8s-pose HEF using an allocation script modelled on the medium variant's configuration---enabling pre-quantization equalization and adding explicit fine-tuning with targeted loss layers. This is expected to close the accuracy gap identified in Sections~5.2 and~6.3 without requiring retraining.
+
+% \textbf{Classroom-specific dataset.} Collecting a purpose-built dataset of seated classroom poses---with institutional ethics approval and participant consent---would enable fine-tuning the models on the target domain and provide a rigorous evaluation benchmark. The dataset should include rear-view poses, desk-occluded configurations, and a range of classroom sizes and seating densities.
+
+% \textbf{Multi-camera and multi-stream deployment.} The Hailo-8 supports concurrent inference via its scheduling API, and the GStreamer framework provides multi-stream pipeline templates (Section~3). Validating dual-camera operation on a single Pi~5---one camera at the front, one at the back of the room---would address the detection-coverage limitation identified in Sections~5.4 and~6.5 and establish the throughput envelope for multi-stream engagement monitoring.
+
+% \textbf{Newer model architectures.} The Ultralytics framework and the Hailo Model Zoo continue to evolve. YOLOv11-Pose and YOLO26 architectures have been released since this project began, offering potential improvements in accuracy-per-FLOP that could shift the deployment tradeoff. Evaluating these architectures through the same pipeline established here---training, ONNX export, Hailo compilation, edge deployment---would be straightforward given the modular structure of the project repository.
+
+% \textbf{On-device engagement scoring.} The current pipeline streams keypoint data from the Pi to a downstream consumer (to be defined in Part~2). An ambitious extension would be to run the engagement scoring model itself on the Hailo-8---either as a second lightweight network or as a rule-based computation on the Pi's CPU---keeping the entire perception-to-analysis pipeline edge-local and eliminating any need for network connectivity.
+
+% ══════════════════════════════════════════════════════════════════════════════
+% CHAPTER 7: CONCLUSION (draft)
+% ══════════════════════════════════════════════════════════════════════════════
+
+\section*{CHAPTER 7: CONCLUSION (draft)}
+\addcontentsline{toc}{section}{\numberline{}CHAPTER 7: CONCLUSION (draft)}
+\setcounter{section}{7}
+\setcounter{subsection}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Summary of Contributions}
+% ──────────────────────────────────────────────────────────────────────────────
+
+This report presented Part~1 of a two-part, privacy-first framework for classroom engagement analysis, covering model customization and edge deployment. Three contributions were delivered:
+
+\begin{enumerate}
+    \item \textbf{Custom 13-keypoint model family.} Three YOLOv8-Pose variants (nano 3.2\,M, small 11.5\,M, medium 26.4\,M parameters) trained on filtered COCO Keypoints 2017, achieving FP32 pose mAP@0.5:0.95 of 0.329, 0.376, and 0.401 respectively.
+
+    \item \textbf{Documented end-to-end pipeline.} From PyTorch training through ONNX export, Hailo PTQ and compilation, to deployment via a custom GStreamer pipeline with C++ post-processing adapted for 13 keypoints. All scripts are available in the project repository.
+
+    \item \textbf{Comparative edge benchmark.} All three variants exceed 30~FPS on a Raspberry Pi~5 with Hailo-8 (nano 79.9, small 76.7, medium 50.1~FPS) with zero dropped frames. The Hailo-8 provides a $20.5\times$ speed-up over CPU-only inference.
+\end{enumerate}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Key Findings}
+% ──────────────────────────────────────────────────────────────────────────────
+
+Several findings were not anticipated at the outset:
+
+\begin{itemize}
+    \item \textbf{All three variants are deployment-viable.} Even the medium model sustains 50~FPS ($1.7\times$ the 30~FPS target), making the choice one of budget and headroom rather than feasibility.
+
+    \item \textbf{The pipeline is CPU-bound for lighter models.} Nano and small converge to 77--80~FPS in the full pipeline despite accelerator ceilings of 131 and 69.5~FPS. Further model shrinkage or faster hardware would not help without CPU-side optimisation.
+
+    \item \textbf{Quantization impact is configuration-sensitive.} Nano and medium preserved accuracy; small did not---traced to an identical \texttt{.alls} configuration copied from nano without adaptation (Section~6.3).
+
+    \item \textbf{Detection coverage is camera-limited.} All variants detect $\sim$20 of 23--24 students, with identical back-row failures. The ceiling is set by input resolution and camera geometry, not model capacity.
+\end{itemize}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Limitations}
+% ──────────────────────────────────────────────────────────────────────────────
+
+This work has several limitations:
+
+\begin{itemize}
+    \item \textbf{No classroom-collected dataset.} Training used COCO; benchmarking used a third-party promotional video. A purpose-collected dataset with ethics approval would strengthen both phases.
+    \item \textbf{No unified quantization evaluation.} FP32 and INT8 numbers come from different pipelines (Section~5.2). The Hailo SDK emulator could not complete a controlled comparison within available resources.
+    \item \textbf{Part~1 only.} No engagement metric has been computed from the keypoint outputs. The approach is motivated by literature (Section~2) but not yet empirically validated.
+    \item \textbf{Single-camera, single-stream.} Multi-camera, multi-stream, and long-duration thermal stability were not evaluated.
+\end{itemize}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Connection to Part~2}
+% ──────────────────────────────────────────────────────────────────────────────
+
+The pipeline produces, per detected person per frame: 13 upper-body keypoint coordinates with confidence scores, linked across frames by tracker ID. Part~2 will translate these streams into a continuous engagement metric via two analyses:
+
+\begin{itemize}
+    \item \textbf{Geometric:} Shoulder-line angles, head tilt (from ear/eye keypoints), and torso orientation relative to the front of the classroom for Visual Focus of Attention (VFOA).
+    \item \textbf{Temporal:} Sliding-window variance of keypoint trajectories to distinguish active behaviours (writing, hand-raising) from passive states (slumping, stillness).
+\end{itemize}
+
+\noindent The qualitative evaluation (Section~5.4) confirms that the keypoint output is anatomically plausible, temporally stable, and consistent across model variants---suitable for this purpose. The tiered deployment recommendation (Section~5.5) ensures Part~2 is not constrained by the model choice made here.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Future Work}
+% ──────────────────────────────────────────────────────────────────────────────
+
+Beyond Part~2, several extensions are identified:
+
+\begin{itemize}
+    \item \textbf{Small-model quantization recovery.} Re-optimize the YOLOv8s-pose HEF with an \texttt{.alls} modelled on the medium variant (enable equalization, add explicit fine-tuning layers). Expected to close the accuracy gap without retraining.
+
+    \item \textbf{Classroom-specific dataset.} Collect seated classroom poses (rear-view, desk-occluded, varied densities) with ethics approval for domain-specific fine-tuning and evaluation.
+
+    \item \textbf{Multi-camera deployment.} Validate dual-camera operation (front + back of room) on a single Pi~5 to address the detection-coverage limitation (Sections~5.4, 6.5).
+
+    \item \textbf{Newer architectures.} Evaluate YOLOv11-Pose and YOLO26 through the same pipeline for potential accuracy-per-FLOP improvements.
+
+    \item \textbf{On-device engagement scoring.} Run the Part~2 engagement model on the Pi's CPU or as a second Hailo-8 network, keeping the full pipeline edge-local with no network dependency.
+\end{itemize}

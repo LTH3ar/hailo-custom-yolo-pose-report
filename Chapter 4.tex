@@ -1,0 +1,415 @@
+% ══════════════════════════════════════════════════════════════════════════════
+% CHAPTER 4: METHODOLOGY (draft)
+% ══════════════════════════════════════════════════════════════════════════════
+
+\section*{CHAPTER 4: METHODOLOGY (draft)}
+\addcontentsline{toc}{section}{\numberline{}CHAPTER 4: METHODOLOGY (draft)}
+\setcounter{section}{4}
+\setcounter{subsection}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Dataset Preparation}
+% ──────────────────────────────────────────────────────────────────────────────
+
+The training data is derived from the Microsoft COCO Keypoints 2017 dataset. The original COCO annotation defines 17 keypoints per person covering the full body. To obtain an upper-body-only dataset, a preprocessing script was applied to every annotation to strip keypoints at indices 13--16 (left knee, right knee, left ankle, right ankle), retaining the 13 keypoints listed in Table~\ref{tab:keypoints}. No images were removed; annotations without visible upper-body keypoints were retained as background samples.
+
+\begin{table}[H]
+\centering
+\caption{Retained keypoints (13 of 17 COCO keypoints)}
+\label{tab:keypoints}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|c|l|c|c|l|c|}
+\hline
+\textbf{Index} & \textbf{Keypoint} & \textbf{Mirror} & \textbf{Index} & \textbf{Keypoint} & \textbf{Mirror} \\
+\hline
+0  & nose            & 0  & 7  & left elbow      & 8  \\
+1  & left eye        & 2  & 8  & right elbow     & 7  \\
+2  & right eye       & 1  & 9  & left wrist      & 10 \\
+3  & left ear        & 4  & 10 & right wrist     & 9  \\
+4  & right ear       & 3  & 11 & left hip        & 12 \\
+5  & left shoulder   & 6  & 12 & right hip       & 11 \\
+6  & right shoulder  & 5  &    &                 &    \\
+\hline
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:dataset-split} summarizes the dataset split used for training and validation.
+
+\begin{table}[H]
+\centering
+\caption{Dataset split summary}
+\label{tab:dataset-split}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|r|r|}
+\hline
+\textbf{Split} & \textbf{Images} & \textbf{Background images} \\
+\hline
+train2017 & 118,287 & 54,172 \\
+val2017   & 5,000   & 2,307  \\
+\hline
+\end{tabular}
+\end{table}
+
+The dataset configuration is stored in a YAML file that specifies \texttt{kpt\_shape: [13, 3]} (13 keypoints, each with $x$, $y$, and visibility), the horizontal flip index mapping for augmentation, a single class (\texttt{person}), and the image directory paths relative to the project root.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Model Architecture}
+% ──────────────────────────────────────────────────────────────────────────────
+
+Three variants of YOLOv8-Pose were trained: nano (n), small (s), and medium (m). Each model was initialized from official Ultralytics pretrained weights trained on the full 17-keypoint COCO dataset. Upon loading, the framework automatically overrides the pose head from \texttt{kpt\_shape=[17,3]} to \texttt{kpt\_shape=[13,3]}, reducing the output channels. Pretrained weights are transferred for all shared layers; the modified pose head is reinitialized.
+
+Table~\ref{tab:model-arch} compares the three variants.
+
+\begin{table}[H]
+\centering
+\caption{Model architecture comparison}
+\label{tab:model-arch}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Property} & \textbf{YOLOv8n-pose} & \textbf{YOLOv8s-pose} & \textbf{YOLOv8m-pose} \\
+\hline
+Layers             & 145        & 145        & 185        \\
+Parameters         & 3,214,506  & 11,496,698 & 26,423,080  \\
+GFLOPs             & 9.0        & 29.9       & 81.2   \\
+Weights transferred & 361 / 397 & 361 / 397  & 481 / 517  \\
+Pose head output   & \multicolumn{3}{c|}{\texttt{[13, 3]} (overridden from \texttt{[17, 3]})} \\
+\hline
+\end{tabular}
+\end{table}
+
+All three variants share the same macro-architecture: a CSPDarknet-inspired backbone using C2f blocks, a PANet neck for multi-scale feature fusion, and a decoupled head that separately regresses bounding boxes and keypoints. The variants differ in channel widths and C2f block depth, resulting in the parameter and compute differences shown above.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Training Configuration}
+% ──────────────────────────────────────────────────────────────────────────────
+
+All models were trained for 100 epochs on the COCO upper-body dataset described in Section~4.1. The Ultralytics framework (v8.4.21) with PyTorch 2.10.0 and CUDA 13.0 was used. The optimizer was set to \texttt{auto}, which selected MuSGD---a hybrid optimizer combining standard SGD updates with Muon-style orthogonalized updates. Table~\ref{tab:train-config} and Table~\ref{tab:train-augmentation} list the training hyperparameters and augmentation settings, respectively.
+
+\begin{table}[H]
+\centering
+\caption{Training hyperparameters (all models)}
+\label{tab:train-config}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Parameter} & \textbf{Value} & \textbf{Description} \\
+\hline
+\multicolumn{3}{|l|}{\textit{Optimizer \& learning rate}} \\
+\hline
+optimizer        & auto (MuSGD)  & Auto-selected by framework \\
+lr0              & 0.01          & Initial learning rate \\
+lrf              & 0.01          & Final LR factor ($\text{lr}_\text{final} = \text{lr0} \times \text{lrf}$) \\
+momentum         & 0.937         & SGD momentum \\
+weight\_decay    & 0.0005        & L2 regularization \\
+warmup\_epochs   & 3.0           & LR warmup duration \\
+warmup\_momentum & 0.8           & Momentum during warmup \\
+warmup\_bias\_lr & 0.1           & Bias LR during warmup \\
+nbs              & 64            & Nominal batch size for loss normalization \\
+\hline
+\multicolumn{3}{|l|}{\textit{Loss weights}} \\
+\hline
+box   & 7.5  & Bounding box regression loss \\
+cls   & 0.5  & Classification loss \\
+dfl   & 1.5  & Distribution focal loss \\
+pose  & 12.0 & Keypoint regression loss \\
+kobj  & 1.0  & Keypoint objectness loss \\
+\hline
+\multicolumn{3}{|l|}{\textit{Training behavior}} \\
+\hline
+epochs       & 100   & Total training epochs \\
+patience     & 100   & Early stopping patience \\
+imgsz        & 640   & Input image size (square) \\
+amp          & True  & Automatic mixed precision (FP16) \\
+cos\_lr      & False & Linear LR decay (not cosine) \\
+close\_mosaic & 10   & Disable mosaic for last $N$ epochs \\
+seed         & 0     & Random seed for reproducibility \\
+deterministic & True & Deterministic mode enabled \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Data augmentation settings (all models)}
+\label{tab:train-augmentation}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|c|l|c|}
+\hline
+\textbf{Augmentation} & \textbf{Value} & \textbf{Augmentation} & \textbf{Value} \\
+\hline
+hsv\_h       & 0.015 & fliplr      & 0.5 \\
+hsv\_s       & 0.7   & flipud      & 0.0 \\
+hsv\_v       & 0.4   & mosaic      & 1.0 \\
+degrees      & 0.0   & mixup       & 0.0 \\
+translate    & 0.1   & cutmix      & 0.0 \\
+scale        & 0.5   & copy\_paste & 0.0 \\
+shear        & 0.0   & bgr         & 0.0 \\
+perspective  & 0.0   & erasing     & 0.4 \\
+\hline
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:train-per-model} lists the per-model settings that differed across runs.
+
+\begin{table}[H]
+\centering
+\caption{Per-model training configuration}
+\label{tab:train-per-model}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Setting} & \textbf{YOLOv8n-pose} & \textbf{YOLOv8s-pose} & \textbf{YOLOv8m-pose} \\
+\hline
+Batch size       & 16            & 32            & 16            \\
+Training GPU     & RTX 3050 (4\,GB) & RTX 3060 (12\,GB) & RTX 3060 (12\,GB) \\
+Dataloader workers & 8           & 8             & 8             \\
+Time per epoch   & $\sim$26 min  & $\sim$25 min  & $\sim$54 min  \\
+Total training time & 43 hours   & 42 hours      & 90 hours      \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Note on batch size:} The small model was trained with batch size 32 on the RTX 3060 (12\,GB VRAM), while nano and medium used batch size 16. The Ultralytics \texttt{nbs=64} parameter normalizes gradient accumulation and weight decay scaling relative to a nominal batch of 64, which reduces the impact of batch size differences on training dynamics.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{ONNX Export}
+% ──────────────────────────────────────────────────────────────────────────────
+
+After training, the best checkpoint (\texttt{best.pt}) for each model was exported to ONNX format using the Ultralytics export API. The export configuration is shown in Table~\ref{tab:onnx-export}.
+
+\begin{table}[H]
+\centering
+\caption{ONNX export settings}
+\label{tab:onnx-export}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Parameter} & \textbf{Value} \\
+\hline
+Format    & ONNX \\
+Opset     & 19 \\
+Simplify  & True \\
+Image size & 640$\times$640 \\
+Dynamic   & False (static batch of 1) \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent The resulting \texttt{best.onnx} files serve as the input to the Hailo Dataflow Compiler for quantization and compilation to the Hailo Executable Format (HEF), which is described in the following section.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Hailo Compilation}
+% ──────────────────────────────────────────────────────────────────────────────
+
+Each exported ONNX model is compiled into a Hailo Executable Format (HEF) binary using the Hailo SDK (\texttt{hailo\_sdk\_client}). The compilation pipeline consists of three stages: translation, optimization, and compilation. A Python script automates this process, taking the ONNX file, a calibration image directory, and a model-specific Hailo Allocation Script (\texttt{.alls}) as inputs.
+
+\subsubsection{Translation (ONNX $\rightarrow$ HAR)}
+
+The \texttt{translate\_onnx\_model} function parses the ONNX graph and maps it onto Hailo's internal representation, producing a Hailo Archive (HAR) file. The translation is configured with explicit start and end node names corresponding to the YOLOv8-Pose architecture---one input node (\texttt{images}) and nine output convolution nodes representing the three detection scales, each producing bounding box, classification, and keypoint outputs.
+
+\begin{table}[H]
+\centering
+\caption{Translation configuration}
+\label{tab:hailo-translate}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Parameter} & \textbf{Value} \\
+\hline
+Hardware architecture & hailo8 \\
+Input shape & $1 \times 3 \times 640 \times 640$ \\
+Start node & \texttt{images} \\
+End nodes & 9 output convolutions (\texttt{/model.22/cv\{2..4\}.\{0..2\}}) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Optimization (PTQ \& Fine-tuning)}
+
+Before quantization, a model-specific allocation script (\texttt{.alls}) is loaded to configure preprocessing, quantization precision, and post-quantization recovery. Table~\ref{tab:hailo-alls} summarizes the key directives applied.
+
+\begin{table}[H]
+\centering
+\caption{Hailo model script (\texttt{.alls}) directives}
+\label{tab:hailo-alls}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|p{8.5cm}|}
+\hline
+\textbf{Directive} & \textbf{Purpose} \\
+\hline
+\texttt{normalization} & On-chip input normalization: scales uint8 pixels [0,\,255] to [0,\,1] by dividing by 255, offloading preprocessing from the host CPU \\
+\hline
+\texttt{change\_output\_activation} & Applies sigmoid activation to the three detection head outputs (objectness/classification logits) \\
+\hline
+\texttt{quantization\_param (a16\_w16)} & Sets 16-bit precision (activations and weights) on three output layers to preserve keypoint coordinate accuracy \\
+\hline
+\texttt{post\_quantization\_optimization} & Enables knowledge distillation-based fine-tuning to recover accuracy lost during quantization \\
+\hline
+\texttt{allocator\_param} & Disables automatic reshape insertion for explicit control over I/O format \\
+\hline
+\end{tabular}
+\end{table}
+
+Calibration is performed using 1,024 randomly sampled images from the COCO training split, resized to $640 \times 640$ and stored as a NumPy cache for reproducibility. The optimizer applies post-training quantization (PTQ) to convert the majority of weights to INT8, while the three output layers retain 16-bit precision as specified above.
+
+Table~\ref{tab:hailo-alls-diff} highlights the differences in the \texttt{.alls} configuration across model sizes.
+
+\begin{table}[H]
+\centering
+\caption{Per-model differences in Hailo allocation scripts}
+\label{tab:hailo-alls-diff}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Directive} & \textbf{v8n-pose} & \textbf{v8s-pose} & \textbf{v8m-pose} \\
+\hline
+Pre-quant equalization  & Disabled & Disabled & Default (enabled) \\
+Sigmoid layers          & conv44/58/71 & conv44/58/71 & conv60/76/91 \\
+Fine-tune epochs        & Default & Default & 10 \\
+Fine-tune loss layers   & Default & Default & 15 layers (explicit) \\
+Fine-tune loss weights  & Default & Default & $\times$2 on spatial outputs \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent The medium model requires a more aggressive fine-tuning configuration---explicitly targeting 15 layers with weighted loss factors that emphasize bounding box and keypoint regression outputs ($\times$2 weight)---to recover accuracy in the larger network after INT8 quantization.
+
+\subsubsection{Compilation (HAR $\rightarrow$ HEF)}
+
+The optimized HAR is compiled into a HEF binary using \texttt{runner.compile()}. The resulting \texttt{.hef} file is a self-contained binary optimized for the Hailo-8 dataflow architecture, ready for deployment via HailoRT on the Raspberry Pi 5.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\subsection{Evaluation Metrics}
+% ──────────────────────────────────────────────────────────────────────────────
+ 
+The experimental evaluation in Chapter~5 uses the COCO evaluation protocol~\cite{lin2015microsoftcococommonobjects} to report model accuracy. This section defines the metrics used.
+ 
+\subsubsection{Intersection over Union (IoU)}
+ 
+IoU measures the overlap between a predicted bounding box $B_p$ and a ground-truth bounding box $B_{gt}$:
+ 
+\begin{equation}
+\text{IoU} = \frac{|B_p \cap B_{gt}|}{|B_p \cup B_{gt}|}
+\label{eq:iou}
+\end{equation}
+ 
+\noindent An IoU value of 1.0 indicates a perfect match; a value of 0 indicates no overlap. A prediction is considered a true positive if its IoU with a ground-truth box exceeds a specified threshold.
+ 
+\subsubsection{Average Precision (AP) and Mean Average Precision (mAP)}
+ 
+For a given IoU threshold, predictions are ranked by confidence score and the precision--recall curve is computed. Average Precision (AP) is the area under this curve:
+ 
+\begin{equation}
+\text{AP} = \int_0^1 p(r)\, dr
+\label{eq:ap}
+\end{equation}
+ 
+\noindent where $p(r)$ is the precision at recall $r$. In practice, the COCO protocol uses 101-point interpolation.
+ 
+Mean Average Precision (mAP) averages AP across classes. Since this project has a single class (\texttt{person}), AP and mAP are equivalent. The COCO protocol reports two standard variants:
+ 
+\begin{itemize}
+    \item \textbf{mAP@0.5}: AP computed at a single IoU threshold of 0.50.
+    \item \textbf{mAP@0.5:0.95}: AP averaged over 10 IoU thresholds from 0.50 to 0.95 in steps of 0.05. This is the primary COCO metric and penalises imprecise localisation more heavily.
+\end{itemize}
+ 
+\subsubsection{Object Keypoint Similarity (OKS)}
+ 
+For keypoint evaluation, the COCO protocol replaces bounding-box IoU with Object Keypoint Similarity (OKS), which measures the spatial agreement between predicted and ground-truth keypoints:
+ 
+\begin{equation}
+\text{OKS} = \frac{\sum_{i} \exp\!\left(-\frac{d_i^2}{2\, s^2\, \sigma_i^2}\right) \cdot \delta(v_i > 0)}{\sum_{i} \delta(v_i > 0)}
+\label{eq:oks}
+\end{equation}
+ 
+\noindent where $d_i$ is the Euclidean distance between the predicted and ground-truth position of keypoint $i$, $s$ is the object scale (square root of the ground-truth bounding box area), $\sigma_i$ is a per-keypoint standard deviation reflecting annotation noise (defined by the COCO standard), and $v_i$ is the ground-truth visibility flag. The summation runs only over visible keypoints ($v_i > 0$).
+ 
+OKS ranges from 0 to 1 and is analogous to IoU: an OKS of 1.0 indicates all predicted keypoints coincide exactly with the ground truth. The keypoint mAP reported in Chapter~5 uses OKS in place of IoU when computing the precision--recall curve and follows the same threshold protocol (mAP@0.5 and mAP@0.5:0.95).
+ 
+For the 13-keypoint upper-body configuration used in this project, the per-keypoint $\sigma_i$ values are taken from the first 13 entries of the standard COCO 17-keypoint sigma vector~\cite{lin2015microsoftcococommonobjects}, corresponding to: nose, left/right eye, left/right ear, left/right shoulder, left/right elbow, left/right wrist, and left/right hip.
+ 
+\subsubsection{Non-Maximum Suppression (NMS)}
+ 
+Non-Maximum Suppression is applied as a post-processing step to remove duplicate detections. For each pair of predictions with IoU above a threshold $\tau_{\text{nms}}$, the lower-confidence prediction is discarded. The parameters used in this project are:
+ 
+\begin{table}[H]
+\centering
+\caption{Post-processing parameters used for evaluation}
+\label{tab:eval-params}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{|l|c|l|}
+\hline
+\textbf{Parameter} & \textbf{Value} & \textbf{Description} \\
+\hline
+Score threshold     & 0.001 & Minimum confidence to retain a detection \\
+NMS IoU threshold   & 0.7   & Overlap threshold for suppression \\
+Max detections      & 300   & Maximum predictions per image \\
+\hline
+\end{tabular}
+\end{table}
+ 
+\noindent These values match the Ultralytics YOLOv8 defaults and the settings used in the \texttt{hailo-apps} standalone post-processing library, ensuring consistency between the FP32 validation and the on-device INT8 evaluation pipelines.
+ 
+\subsubsection{Evaluation Scripts}
+\label{sec:eval-scripts}
+ 
+All evaluation results in Chapter~5 were produced by custom Python scripts. Table~\ref{tab:eval-scripts} maps each result to the script that produced it. All scripts are available in the project repository.
+% TODO: Insert your repository URL here
+% e.g., \footnote{\url{https://github.com/your-username/your-repo}}
+ 
+\begin{table}[H]
+\centering
+\caption{Evaluation scripts and their corresponding results}
+\label{tab:eval-scripts}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|p{5.5cm}|p{4cm}|p{4cm}|}
+\hline
+\textbf{Script} & \textbf{Produces} & \textbf{Used in} \\
+\hline
+% TODO: Update filenames and paths to match your repo structure
+\texttt{yolov8n-pose-train.py} \newline \texttt{yolov8s-pose-train.py} \newline \texttt{yolov8m-pose-train.py}
+    & Training logs, loss curves, FP32 validation mAP
+    & Section~5.1, Tables~5.1--5.3, Figures~5.1--5.2 \\
+\hline
+% TODO: Insert script URL/path
+\texttt{eval\_hef\_on\_pi.py}
+    & INT8 keypoint mAP (HEF on Hailo-8, 5{,}000 images)
+    & Section~5.2, Table~5.4 \\
+\hline
+% TODO: Insert script URL/path
+\texttt{hailortcli benchmark}
+    & Accelerator-only FPS and latency
+    & Section~5.3, Table~5.5 \\
+\hline
+% TODO: Insert script URL/path for pipeline benchmark
+Pipeline benchmark (GStreamer log parsing)
+    & End-to-end pipeline FPS
+    & Section~5.3, Tables~5.6--5.7 \\
+\hline
+% TODO: Insert script URL/path
+\texttt{02-setup-dataset.py}
+    & Filtered 13-keypoint COCO labels
+    & Section~4.1 \\
+\hline
+% TODO: Insert script URL/path
+\texttt{04-pytorch-to-hailo.py}
+    & ONNX $\rightarrow$ HAR $\rightarrow$ HEF compilation
+    & Section~4.5 \\
+\hline
+\end{tabular}
+\end{table}

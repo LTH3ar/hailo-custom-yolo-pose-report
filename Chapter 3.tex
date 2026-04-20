@@ -1,0 +1,228 @@
+% \section*{CHAPTER 3:  HARDWARE \& SOFTWARE STACK(draft)}
+% \addcontentsline{toc}{section}{\numberline{}CHAPTER 3: HARDWARE \& SOFTWARE STACK(draft)}
+% \setcounter{section}{3}
+% \setcounter{subsection}{0}
+% \setcounter{figure}{0}
+% \setcounter{table}{0}
+
+% \subsection{Hardware Platform}
+% \subsubsection{Inference Platform}
+
+% The target deployment platform is a Raspberry Pi 5 paired with the Raspberry Pi AI HAT+ featuring the Hailo-8 neural network accelerator. The Pi 5 is built around the Broadcom BCM2712 system-on-chip—a quad-core 64-bit ARM Cortex-A76 processor clocked at up to 2.4 GHz, fabricated on a 16nm process. The board is configured with 4GB of LPDDR4X-4267 RAM. For peripheral connectivity, it provides two USB 3.0 ports, two USB 2.0 ports, dual micro-HDMI outputs, dual 4-lane MIPI CSI/DSI camera interfaces, Gigabit Ethernet, and 802.11ac Wi-Fi with Bluetooth 5.0. Storage is provided via a microSD card slot supporting SDR104 high-speed mode. The board exposes a PCIe 2.0 x1 interface through a flat printed circuit (FPC) connector, which serves as the attachment point for the AI HAT+. Power is supplied through USB Type-C at 5V/5A with Power Delivery support.\\
+% The Hailo-8 accelerator, mounted on the AI HAT+ board, delivers 26 TOPS of INT8 inference throughput at under 2.5W. It uses a proprietary dataflow architecture in which computation flows directly through on-chip processing elements without reliance on external DRAM. The HAT+ connects to the Pi 5 through the PCIe FPC interface and draws power from the host board.
+
+% \begin{figure}[H]
+%     \centering
+%     \includegraphics[width=0.75\textwidth]{Figures/RaspberryPi5Hailo-8.jpeg}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Raspberry Pi 5 with Hailo-8 AI HAT+ mounted}
+%     \label{fig1}
+% \end{figure} 
+
+% \subsubsection{Training Platforms}
+
+% Model training was performed on two separate workstations to parallelize experiments across model sizes.\\
+% The first machine is a Lenovo IdeaPad Gaming 3 15ACH6 laptop equipped with an AMD Ryzen 7 5800H processor (8 cores, 16 threads, up to 4.46 GHz), an NVIDIA GeForce RTX 3050 Mobile GPU with 4GB VRAM, and 28GB of system RAM, running Ubuntu 24.04 LTS.\\
+% The second machine is a Lenovo ThinkBook 14 G6+ IMH laptop equipped with an Intel Core Ultra 7 155H processor (22 threads, up to 4.5 GHz), an NVIDIA GeForce RTX 3060 GPU with 12GB VRAM, and 32GB of system RAM, also running Ubuntu 24.04 LTS.\\
+% The RTX 3050 machine was used to train the smaller model variants (nano), while the RTX 3060 machine handled the larger variant (small) due to its greater VRAM capacity.
+% % ── Table: Hardware Specifications ──────────────────────────────────────────────
+% % Place this after the training platforms paragraph in section 3.1
+
+% \begin{table}[H]
+% \centering
+% \caption{Summary of hardware specifications across inference and training platforms}
+% \label{tab:hardware-specs}
+% \renewcommand{\arraystretch}{1.3}
+% \small
+% \begin{tabular}{|l|c|c|c|}
+% \hline
+% \textbf{Specification} & \textbf{Raspberry Pi 5} & \textbf{Training Machine 1} & \textbf{Training Machine 2} \\
+% \hline
+% \hline
+% \textbf{Role} & Inference & Training (nano) & Training (small) \\
+% \hline
+% \textbf{Model} & Raspberry Pi 5 & Lenovo IdeaPad & Lenovo ThinkBook \\
+%  & & Gaming 3 15ACH6 & 14 G6+ IMH \\
+% \hline
+% \textbf{CPU} & Broadcom BCM2712 & AMD Ryzen 7 5800H & Intel Core Ultra 7 \\
+%  & Cortex-A76 $\times$4 & 8C/16T @ 4.46\,GHz & 155H, 22T @ 4.50\,GHz \\
+%  & @ 2.4\,GHz & & \\
+% \hline
+% \textbf{GPU} & --- & NVIDIA RTX 3050 & NVIDIA RTX 3060 \\
+%  & & Mobile (4\,GB) & (12\,GB) \\
+% \hline
+% \textbf{AI Accelerator} & Hailo-8 (26\,TOPS) & --- & --- \\
+% \hline
+% \textbf{System RAM} & 4\,GB LPDDR4X & 28\,GB DDR4 & 32\,GB DDR5 \\
+% \hline
+% \textbf{OS} & Raspberry Pi OS & Ubuntu 24.04 LTS & Ubuntu 24.04 LTS \\
+%  & Bookworm & & \\
+% \hline
+% \textbf{Power} & 5\,V / 5\,A (USB-C PD) & Battery / AC & Battery / AC \\
+% \hline
+% \textbf{PCIe Interface} & PCIe 2.0 $\times$1 & --- & --- \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% % ── Table: Hailo-8 AI HAT+ Specifications ──────────────────────────────────────
+% % Optional: place this after the Hailo-8 description paragraph if you want
+% % a dedicated spec table for the accelerator
+
+% \begin{table}[H]
+% \centering
+% \caption{Raspberry Pi AI HAT+ with Hailo-8 accelerator specifications}
+% \label{tab:hailo-specs}
+% \renewcommand{\arraystretch}{1.3}
+% \small
+% \begin{tabular}{|l|l|}
+% \hline
+% \textbf{Specification} & \textbf{Value} \\
+% \hline
+% \hline
+% AI Processing Power & 26\,TOPS (INT8) \\
+% \hline
+% Power Consumption & $<$\,2.5\,W \\
+% \hline
+% Architecture & Proprietary dataflow (no external DRAM) \\
+% \hline
+% Host Protocol & PCIe Gen 3.0, 2-lane \\
+% \hline
+% Host Connection & FPC/FFC cable (30\,mm) \\
+% \hline
+% Platform Support & x86, ARM \\
+% \hline
+% OS Support & Linux, Windows (Raspberry Pi OS supported) \\
+% \hline
+% AI Framework Support & TensorFlow, TF Lite, Keras, PyTorch, ONNX \\
+% \hline
+% Operating Temperature & 0\,$^{\circ}$C to 50\,$^{\circ}$C \\
+% \hline
+% Dimensions & 65.0\,mm $\times$ 56.5\,mm $\times$ 5.6\,mm \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+% \subsection{Software \& Toolchain}
+
+% The software pipeline spans three stages: training, compilation, and edge inference.\\
+% Training was conducted using the Ultralytics YOLOv8 framework (version 8.4.21) with PyTorch 2.10.0 and CUDA 13.0, running on Python 3.10. Ultralytics provides an integrated API for model definition, training, validation, and export to ONNX format. Both training machines ran identical software environments to ensure consistency across experiments.\\
+% Model compilation for the Hailo-8 is handled by the Hailo Dataflow Compiler. This tool converts an ONNX model into a Hailo Executable Format (HEF) binary through a multi-step process: it first parses the ONNX graph and maps it onto the Hailo-8 architecture, producing a Hailo Archive (HAR) file; it then applies post-training quantization (PTQ) using a calibration image set to convert FP32 weights to INT8 precision; and finally compiles the quantized representation into a HEF binary optimized for the target hardware.\\
+% On the Raspberry Pi 5, inference is managed by HailoRT, a lightweight runtime that loads the HEF binary onto the accelerator and handles data transfer between the host CPU and the Hailo-8 chip. A Python inference pipeline captures video frames, preprocesses them, sends them to the accelerator, and collects the resulting bounding boxes and keypoint coordinates.
+% \begin{figure}[H]
+%     \centering
+%     \includegraphics[width=\textwidth]{Figures/pipeline_diagram.png}
+%     \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont End-to-end pipeline from training to edge inference}
+%     \label{fig:pipeline}
+% \end{figure}
+
+
+\section*{CHAPTER 3: HARDWARE \& SOFTWARE STACK (draft)}
+\addcontentsline{toc}{section}{\numberline{}CHAPTER 3: HARDWARE \& SOFTWARE STACK (draft)}
+\setcounter{section}{3}
+\setcounter{subsection}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+
+\subsection{Hardware Platform}
+\subsubsection{Inference Platform}
+
+The target deployment platform is a Raspberry Pi 5 paired with the Raspberry Pi AI HAT+. The Pi 5 is built around the Broadcom BCM2712 quad-core ARM Cortex-A76 processor and configured with 8GB of LPDDR4X RAM. Power is supplied via USB Type-C at 5V/5A with Power Delivery support.\\\\
+The AI HAT+ connects to the host via a PCIe 2.0 interface and features the Hailo-8 neural network accelerator. Utilizing a proprietary dataflow architecture that bypasses external DRAM, the Hailo-8 delivers 26 TOPS of INT8 inference throughput at under 2.5W. Detailed specifications for the accelerator are provided in Table \ref{tab:hailo-specs}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{Figures/RaspberryPi5Hailo-8.jpeg}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont Raspberry Pi 5 with Hailo-8 AI HAT+ mounted}
+    \label{fig1}
+\end{figure} 
+
+\subsubsection{Training Platforms}
+
+Model training was parallelized across two separate Ubuntu 24.04 LTS workstations to accommodate different model sizes. As summarized in Table \ref{tab:hardware-specs}, a machine equipped with an NVIDIA RTX 3050 (4GB VRAM) was used to train the smaller model variants (nano). The larger variant (small) required greater memory capacity and was trained on a secondary machine equipped with an NVIDIA RTX 3060 (12GB VRAM).
+
+% ── Table: Hardware Specifications ──────────────────────────────────────────────
+\begin{table}[H]
+\centering
+\caption{Summary of hardware specifications across inference and training platforms}
+\label{tab:hardware-specs}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Specification} & \textbf{Raspberry Pi 5} & \textbf{Training Machine 1} & \textbf{Training Machine 2} \\
+\hline
+\hline
+\textbf{Role} & Inference & Training (nano) & Training (small) \\
+\hline
+\textbf{Model} & Raspberry Pi 5 & Lenovo IdeaPad & Lenovo ThinkBook \\
+ & & Gaming 3 15ACH6 & 14 G6+ IMH \\
+\hline
+\textbf{CPU} & Broadcom BCM2712 & AMD Ryzen 7 5800H & Intel Core Ultra 7 \\
+ & Cortex-A76 $\times$4 & 8C/16T @ 4.46\,GHz & 155H, 22T @ 4.50\,GHz \\
+ & @ 2.4\,GHz & & \\
+\hline
+\textbf{GPU} & --- & NVIDIA RTX 3050 & NVIDIA RTX 3060 \\
+ & & Mobile (4\,GB) & (12\,GB) \\
+\hline
+\textbf{AI Accelerator} & Hailo-8 (26\,TOPS) & --- & --- \\
+\hline
+\textbf{System RAM} & 4\,GB LPDDR4X & 32\,GB DDR4 & 32\,GB DDR5 \\
+\hline
+\textbf{OS} & Raspberry Pi OS & Ubuntu 24.04 LTS & Ubuntu 24.04 LTS \\
+ & Bookworm & & \\
+\hline
+\textbf{Power} & 5\,V / 5\,A (USB-C PD) & Battery / AC & Battery / AC \\
+\hline
+\textbf{PCIe Interface} & PCIe 2.0 $\times$1 & --- & --- \\
+\hline
+\end{tabular}
+\end{table}
+
+% ── Table: Hailo-8 AI HAT+ Specifications ──────────────────────────────────────
+\begin{table}[H]
+\centering
+\caption{Raspberry Pi AI HAT+ with Hailo-8 accelerator specifications}
+\label{tab:hailo-specs}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Specification} & \textbf{Value} \\
+\hline
+\hline
+AI Processing Power & 26\,TOPS (INT8) \\
+\hline
+Power Consumption & $<$\,2.5\,W \\
+\hline
+Architecture & Proprietary dataflow (no external DRAM) \\
+\hline
+Host Protocol & PCIe Gen 3.0, 2-lane \\
+\hline
+Host Connection & FPC/FFC cable (30\,mm) \\
+\hline
+Platform Support & x86, ARM \\
+\hline
+OS Support & Linux, Windows (Raspberry Pi OS supported) \\
+\hline
+AI Framework Support & TensorFlow, TF Lite, Keras, PyTorch, ONNX \\
+\hline
+Operating Temperature & 0\,$^{\circ}$C to 50\,$^{\circ}$C \\
+\hline
+Dimensions & 65.0\,mm $\times$ 56.5\,mm $\times$ 5.6\,mm \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Software \& Toolchain}
+
+The software pipeline spans three stages: training, compilation, and edge inference (Figure \ref{fig:pipeline}).\\\\
+Training was conducted in identical environments on both workstations using the Ultralytics YOLOv8 framework (v8.4.21) with PyTorch 2.10.0, CUDA 13.0, and Python 3.10. Models were defined, trained, validated, and exported to ONNX format using the integrated Ultralytics API.\\\\
+Model compilation was handled by the Hailo Dataflow Compiler. This tool converts the ONNX graph into a Hailo Archive (HAR) file mapped to the Hailo-8 architecture. It then applies post-training quantization (PTQ) via a calibration image set to convert FP32 weights to INT8 precision, ultimately compiling the representation into an optimized Hailo Executable Format (HEF) binary.\\\\
+On the Raspberry Pi 5, edge inference is managed by HailoRT. This lightweight runtime loads the HEF binary onto the accelerator and manages host-to-chip data transfers. The custom Python inference pipeline handles video frame capture, preprocessing, offloading to the accelerator, and the extraction of output bounding boxes and keypoint coordinates.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{Figures/pipeline_diagram.png}
+    \caption{\bfseries\centering\fontsize{13pt}{0pt}\selectfont End-to-end pipeline from training to edge inference}
+    \label{fig:pipeline}
+\end{figure}
